@@ -1,0 +1,8 @@
+[package]
+name = "chroma-types"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Chroma SDK device grids, effect decoding and the Polychrome bridge wire protocol"
+
+[dependencies]

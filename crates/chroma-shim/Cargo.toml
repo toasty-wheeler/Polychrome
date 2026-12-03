@@ -1,0 +1,18 @@
+[package]
+name = "chroma-shim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Drop-in RzChromaSDK DLL that forwards Chroma SDK calls from games to Polychrome"
+
+[lib]
+# Produces RzChromaSDK64.dll. The 32-bit build is renamed to RzChromaSDK.dll
+# by the packaging script.
+name = "RzChromaSDK64"
+crate-type = ["cdylib"]
+
+[dependencies]
+chroma-types = { path = "../chroma-types" }
+
+[dev-dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_LibraryLoader"] }

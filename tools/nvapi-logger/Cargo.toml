@@ -1,0 +1,20 @@
+[package]
+name = "nvapi-logger"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Stand-in nvapi64.dll/nvapi.dll that logs the I2C traffic of an RGB tool and forwards everything to the real NVIDIA driver."
+
+# Not part of the Polychrome workspace.
+[workspace]
+
+[lib]
+name = "nvapi64"
+crate-type = ["cdylib"]
+
+[dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_SystemInformation"] }
+
+[profile.release]
+opt-level = 2
+strip = true

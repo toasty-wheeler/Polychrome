@@ -1,0 +1,980 @@
+//! Direct USB HID control of Razer devices, no Razer drivers or services needed.
+//!
+//! Razer devices take 90-byte feature reports (documented by the OpenRazer
+//! project): status, transaction id, remaining packets, protocol type, data
+//! size, command class, command id, 80 argument bytes, XOR checksum, reserved.
+
+use super::{DeviceDesc, Driver, Led, Output};
+use chroma_types::{ChromaKind, Rgb};
+use hidapi::{HidApi, HidDevice};
+use std::time::Duration;
+
+pub const RAZER_VID: u16 = 0x1532;
+
+const REPORT_LEN: usize = 90;
+const STATUS_BUSY: u8 = 0x01;
+const STATUS_OK: u8 = 0x02;
+/// LEDs per frame report (80 argument bytes minus the row header).
+const FRAME_CHUNK: usize = 25;
+
+/// How a model's LED matrix maps onto the Chroma SDK grid.
+#[derive(Clone, Copy, Debug)]
+pub enum Layout {
+    /// Full-size keyboard whose 6x22 matrix is the Chroma keyboard grid.
+    Keyboard,
+    /// Keyboard whose matrix is the Chroma grid offset by (+1 row, +1 col),
+    /// e.g. 60% / 65% boards. The key at (0,0) is Esc.
+    KeyboardCompact,
+    /// 60% board whose matrix is the Chroma grid offset by +1 row only:
+    /// column 0 is empty and Esc is at (0,1) (Huntsman Mini, per OpenRGB).
+    Keyboard60,
+    /// Single-row matrix; each column is one LED with a fixed Chroma cell and name.
+    Leds(&'static [(&'static str, usize, usize)]),
+    /// Single-row strip mapped 1:1 onto a one-row Chroma grid (mousepads, docks...).
+    Strip,
+    /// Plain rows x cols grid scaled onto the Chroma grid (models from the
+    /// OpenRazer table without a drawn layout).
+    Grid,
+    /// Unknown model: one zone, set with the extended "static colour" effect.
+    SingleZone,
+}
+
+/// How a device takes per-LED frames (OpenRazer's names in brackets).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Proto {
+    /// Class 0x0F, data size 0x47 (extended matrix).
+    Extended,
+    /// Class 0x0F, data size = row + 5 (extended matrix, custom_frame2).
+    ExtendedExact,
+    /// Class 0x03 frame 0x0B (standard matrix, older devices).
+    Standard,
+    /// Class 0x03 frame 0x0C, one row (misc one-row devices).
+    OneRow,
+}
+
+/// One device of the OpenRazer table (devices/razer_db.rs).
+#[derive(Clone, Copy, Debug)]
+pub struct DbEntry {
+    pub pid: u16,
+    pub name: &'static str,
+    pub kind: ChromaKind,
+    pub rows: u8,
+    pub cols: u8,
+    pub tid: u8,
+    pub proto: Proto,
+    /// Custom-frame mode is set with the standard (0x03) command.
+    pub std_effect: bool,
+    /// Must be put in "driver mode" before it takes frames.
+    pub driver_mode: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Model {
+    pub pid: u16,
+    pub name: &'static str,
+    pub kind: ChromaKind,
+    pub rows: u8,
+    pub cols: u8,
+    /// Transaction id the device answers to (0 = probe for it).
+    pub tid: u8,
+    pub layout: Layout,
+    /// Confirmed on real hardware by this project.
+    pub tested: bool,
+    pub proto: Proto,
+    pub std_effect: bool,
+    pub driver_mode: bool,
+}
+
+const MOUSE_SCROLL_LOGO: &[(&str, usize, usize)] = &[("Scroll wheel", 2, 3), ("Logo", 7, 3)];
+const MOUSE_LOGO: &[(&str, usize, usize)] = &[("Logo", 7, 3)];
+const BASILISK_V3: &[(&str, usize, usize)] = &[
+    ("Scroll wheel", 2, 3),
+    ("Logo", 7, 3),
+    ("Underglow 1", 1, 0),
+    ("Underglow 2", 3, 0),
+    ("Underglow 3", 5, 0),
+    ("Underglow 4", 7, 0),
+    ("Underglow 5", 8, 2),
+    ("Underglow 6", 8, 4),
+    ("Underglow 7", 7, 6),
+    ("Underglow 8", 5, 6),
+    ("Underglow 9", 3, 6),
+];
+
+macro_rules! m {
+    ($pid:expr, $name:expr, $kind:ident, $rows:expr, $cols:expr, $tid:expr, $layout:expr) => {
+        Model {
+            pid: $pid,
+            name: $name,
+            kind: ChromaKind::$kind,
+            rows: $rows,
+            cols: $cols,
+            tid: $tid,
+            layout: $layout,
+            tested: false,
+            proto: Proto::Extended,
+            std_effect: false,
+            driver_mode: false,
+        }
+    };
+}
+
+/// Known models. Matrix sizes and transaction ids follow OpenRazer's data;
+/// only entries with `tested: true` have been checked on real hardware.
+pub static MODELS: &[Model] = &[
+    Model {
+        pid: 0x0257,
+        name: "Razer Huntsman Mini",
+        kind: ChromaKind::Keyboard,
+        rows: 5,
+        cols: 15,
+        tid: 0x3F, // OpenRazer's value (was 0x1F, which also works)
+        layout: Layout::Keyboard60,
+        tested: true,
+        proto: Proto::Extended,
+        std_effect: false,
+        driver_mode: false,
+    },
+    m!(
+        0x0282,
+        "Razer Huntsman Mini Analog",
+        Keyboard,
+        5,
+        15,
+        0x1F,
+        Layout::Keyboard60
+    ),
+    m!(
+        0x0227,
+        "Razer Huntsman",
+        Keyboard,
+        6,
+        22,
+        0x3F,
+        Layout::Keyboard
+    ),
+    m!(
+        0x0226,
+        "Razer Huntsman Elite",
+        Keyboard,
+        6,
+        22,
+        0x3F,
+        Layout::Keyboard
+    ),
+    m!(
+        0x0243,
+        "Razer Huntsman Tournament Edition",
+        Keyboard,
+        6,
+        22,
+        0x1F,
+        Layout::Keyboard
+    ),
+    m!(
+        0x026C,
+        "Razer Huntsman V2",
+        Keyboard,
+        6,
+        22,
+        0x1F,
+        Layout::Keyboard
+    ),
+    m!(
+        0x026B,
+        "Razer Huntsman V2 TKL",
+        Keyboard,
+        6,
+        22,
+        0x1F,
+        Layout::Keyboard
+    ),
+    m!(
+        0x0266,
+        "Razer Huntsman V2 Analog",
+        Keyboard,
+        6,
+        22,
+        0x1F,
+        Layout::Keyboard
+    ),
+    m!(
+        0x0241,
+        "Razer BlackWidow (2019)",
+        Keyboard,
+        6,
+        22,
+        0x3F,
+        Layout::Keyboard
+    ),
+    m!(
+        0x024E,
+        "Razer BlackWidow V3",
+        Keyboard,
+        6,
+        22,
+        0x1F,
+        Layout::Keyboard
+    ),
+    m!(
+        0x0A24,
+        "Razer BlackWidow V3 TKL",
+        Keyboard,
+        6,
+        22,
+        0x1F,
+        Layout::Keyboard
+    ),
+    m!(
+        0x0258,
+        "Razer BlackWidow V3 Mini",
+        Keyboard,
+        5,
+        16,
+        0x9F,
+        Layout::KeyboardCompact
+    ),
+    m!(
+        0x0287,
+        "Razer BlackWidow V4",
+        Keyboard,
+        6,
+        22,
+        0x1F,
+        Layout::Keyboard
+    ),
+    m!(
+        0x025D,
+        "Razer Ornata V2",
+        Keyboard,
+        6,
+        22,
+        0x1F,
+        Layout::Keyboard
+    ),
+    m!(
+        0x02A1,
+        "Razer Ornata V3",
+        Keyboard,
+        6,
+        22,
+        0x1F,
+        Layout::Keyboard
+    ),
+    m!(
+        0x0203,
+        "Razer BlackWidow Chroma",
+        Keyboard,
+        6,
+        22,
+        0xFF,
+        Layout::Keyboard
+    ),
+    m!(
+        0x0221,
+        "Razer BlackWidow Chroma V2",
+        Keyboard,
+        6,
+        22,
+        0xFF,
+        Layout::Keyboard
+    ),
+    m!(
+        0x0228,
+        "Razer BlackWidow Elite",
+        Keyboard,
+        6,
+        22,
+        0x3F,
+        Layout::Keyboard
+    ),
+    m!(
+        0x0084,
+        "Razer DeathAdder V2",
+        Mouse,
+        1,
+        2,
+        0x3F,
+        Layout::Leds(MOUSE_SCROLL_LOGO)
+    ),
+    m!(
+        0x008C,
+        "Razer DeathAdder V2 Mini",
+        Mouse,
+        1,
+        1,
+        0x3F,
+        Layout::Leds(MOUSE_LOGO)
+    ),
+    m!(
+        0x0085,
+        "Razer Basilisk V2",
+        Mouse,
+        1,
+        2,
+        0x3F,
+        Layout::Leds(MOUSE_SCROLL_LOGO)
+    ),
+    m!(
+        0x0099,
+        "Razer Basilisk V3",
+        Mouse,
+        1,
+        11,
+        0x1F,
+        Layout::Leds(BASILISK_V3)
+    ),
+    m!(
+        0x0078,
+        "Razer Viper",
+        Mouse,
+        1,
+        1,
+        0x3F,
+        Layout::Leds(MOUSE_LOGO)
+    ),
+    m!(
+        0x007A,
+        "Razer Viper Ultimate (wired)",
+        Mouse,
+        1,
+        1,
+        0x3F,
+        Layout::Leds(MOUSE_LOGO)
+    ),
+    m!(
+        0x007B,
+        "Razer Viper Ultimate (wireless)",
+        Mouse,
+        1,
+        1,
+        0x3F,
+        Layout::Leds(MOUSE_LOGO)
+    ),
+    m!(
+        0x0C04,
+        "Razer Firefly V2",
+        Mousepad,
+        1,
+        19,
+        0x1F,
+        Layout::Strip
+    ),
+    m!(
+        0x0C02,
+        "Razer Goliathus Chroma",
+        Mousepad,
+        1,
+        1,
+        0x3F,
+        Layout::Strip
+    ),
+    m!(
+        0x0C06,
+        "Razer Goliathus Chroma 3XL",
+        Mousepad,
+        1,
+        1,
+        0x1F,
+        Layout::Strip
+    ),
+    m!(
+        0x0F08,
+        "Razer Base Station Chroma",
+        Mousepad,
+        1,
+        15,
+        0x3F,
+        Layout::Strip
+    ),
+    m!(
+        0x0F20,
+        "Razer Base Station V2 Chroma",
+        Mousepad,
+        1,
+        15,
+        0x1F,
+        Layout::Strip
+    ),
+];
+
+/// A model: the drawn layouts above, completed with the OpenRazer table
+/// (matrix size, transaction id, command set). Models tested on real
+/// hardware keep their own size and transaction id.
+pub fn model_for(pid: u16) -> Model {
+    let db = super::razer_db::DB.iter().find(|e| e.pid == pid);
+    let own = MODELS.iter().copied().find(|m| m.pid == pid);
+    match (own, db) {
+        (Some(mut m), Some(e)) => {
+            m.proto = e.proto;
+            m.std_effect = e.std_effect;
+            m.driver_mode = e.driver_mode;
+            if !m.tested {
+                m.tid = e.tid;
+                m.rows = e.rows;
+                m.cols = e.cols;
+                // A drawn keyboard layout needs a key matrix (not lighting zones).
+                if matches!(m.layout, Layout::Keyboard | Layout::KeyboardCompact | Layout::Keyboard60) && e.rows < 5 {
+                    m.layout = Layout::Grid;
+                }
+            }
+            m
+        }
+        (Some(m), None) => m,
+        (None, Some(e)) => {
+            let keyboard_matrix = e.kind == ChromaKind::Keyboard
+                && e.rows == 6
+                && (e.cols == 22 || e.cols == 18)
+                && !e.name.contains("Blade");
+            Model {
+                pid,
+                name: e.name,
+                kind: e.kind,
+                rows: e.rows,
+                cols: e.cols,
+                tid: e.tid,
+                layout: if keyboard_matrix { Layout::Keyboard } else { Layout::Grid },
+                tested: false,
+                proto: e.proto,
+                std_effect: e.std_effect,
+                driver_mode: e.driver_mode,
+            }
+        }
+        (None, None) => Model {
+            pid,
+            name: "Razer device",
+            kind: ChromaKind::ChromaLink,
+            rows: 1,
+            cols: 1,
+            tid: 0,
+            layout: Layout::SingleZone,
+            tested: false,
+            proto: Proto::Extended,
+            std_effect: false,
+            driver_mode: false,
+        },
+    }
+}
+
+/// Chroma keyboard grid key names (6x22), used for labels and compact mapping.
+pub const KEY_NAMES: [[&str; 22]; 6] = [
+    [
+        "", "Esc", "", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
+        "PrtSc", "ScrLk", "Pause", "", "", "Logo", "",
+    ],
+    [
+        "M1", "`", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "Bksp", "Ins",
+        "Home", "PgUp", "NumLk", "/", "*", "-",
+    ],
+    [
+        "M2", "Tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "[", "]", "\\", "Del",
+        "End", "PgDn", "7", "8", "9", "+",
+    ],
+    [
+        "M3", "Caps", "A", "S", "D", "F", "G", "H", "J", "K", "L", ";", "'", "#", "Enter", "", "",
+        "", "4", "5", "6", "",
+    ],
+    [
+        "M4", "Shift", "\\", "Z", "X", "C", "V", "B", "N", "M", ",", ".", "/", "", "Shift", "",
+        "Up", "", "1", "2", "3", "Enter",
+    ],
+    [
+        "M5", "Ctrl", "Win", "Alt", "", "", "", "Space", "", "", "", "Alt", "Fn", "Menu", "Ctrl",
+        "Left", "Down", "Right", "", "0", ".", "",
+    ],
+];
+
+/// Keys that only exist on ISO boards (the key left of Z and the one left of
+/// Enter). Drawn layouts are ANSI, so these matrix slots are left out.
+fn iso_only(cr: usize, cc: usize) -> bool {
+    matches!((cr, cc), (3, 13) | (4, 2))
+}
+
+fn key_width(cr: usize, cc: usize) -> f32 {
+    match (cr, KEY_NAMES[cr][cc]) {
+        (1, "Bksp") => 2.0,
+        (2, "Tab") | (2, "\\") => 1.5,
+        (3, "Caps") => 1.75,
+        (3, "Enter") => 2.25,
+        (4, "Shift") if cc < 5 => 2.25,
+        (4, "Shift") => 2.75,
+        (5, "Space") => 6.25,
+        (5, _) => 1.25,
+        _ => 1.0,
+    }
+}
+
+/// Left edge and width of a key, in key units (ANSI layout with the usual
+/// gaps before the F-key groups, the navigation block and the numpad).
+fn key_geom(cr: usize, cc: usize) -> (f32, f32) {
+    let f = |v: usize, base: usize| (v - base) as f32;
+    if cc == 0 {
+        return (-1.5, 1.0);
+    }
+    if cr == 0 {
+        let x = match cc {
+            1 => 0.0,
+            3..=6 => 2.0 + f(cc, 3),
+            7..=10 => 6.5 + f(cc, 7),
+            11..=14 => 11.0 + f(cc, 11),
+            15..=17 => 15.25 + f(cc, 15),
+            _ => 18.5 + f(cc, 18),
+        };
+        return (x, 1.0);
+    }
+    if cc >= 15 {
+        let x = if cc <= 17 {
+            15.25 + f(cc, 15)
+        } else {
+            18.5 + f(cc, 18)
+        };
+        return (x, 1.0);
+    }
+    let x = (1..cc)
+        .filter(|&k| !KEY_NAMES[cr][k].is_empty() && !iso_only(cr, k))
+        .map(|k| key_width(cr, k))
+        .sum();
+    (x, key_width(cr, cc))
+}
+
+/// LEDs of a model together with their (row, col) in the device matrix.
+pub fn leds_for(model: &Model) -> Vec<(Led, usize, usize)> {
+    let (_, gcols) = model.kind.grid();
+    let mut leds = Vec::new();
+    match model.layout {
+        Layout::Keyboard | Layout::KeyboardCompact | Layout::Keyboard60 => {
+            let compact = !matches!(model.layout, Layout::Keyboard);
+            // Matrix column of the Chroma grid's column 1 (`/Tab/Caps...).
+            let first = usize::from(matches!(model.layout, Layout::KeyboardCompact));
+            for r in 0..model.rows as usize {
+                for c in 0..model.cols as usize {
+                    let (cr, cc) = if !compact {
+                        (r, c)
+                    } else if c + first < 1 {
+                        continue; // empty first column
+                    } else if r == 0 && c + first == 1 {
+                        (0, 1)
+                    } else {
+                        (r + 1, c + first)
+                    };
+                    // Compact boards stop at the main block (no Ins/Del/arrows column).
+                    if cr >= 6
+                        || cc >= 22
+                        || (compact && cc > 14)
+                        || KEY_NAMES[cr][cc].is_empty()
+                        || iso_only(cr, cc)
+                    {
+                        continue;
+                    }
+                    let (kx, kw) = key_geom(cr, cc);
+                    let ky = if compact {
+                        r as f32
+                    } else if cr == 0 {
+                        0.0
+                    } else {
+                        cr as f32 + 0.25
+                    };
+                    let led = Led {
+                        name: KEY_NAMES[cr][cc].into(),
+                        chroma: Some(cr * 22 + cc),
+                        x: kx,
+                        y: ky,
+                        w: kw,
+                        shape: super::Shape::Key,
+                        ring: 0,
+                    };
+                    leds.push((led, r, c));
+                }
+            }
+        }
+        Layout::Leds(list) => {
+            for (i, (name, cr, cc)) in list.iter().enumerate().take(model.cols as usize) {
+                let led = Led {
+                    name: name.to_string(),
+                    chroma: Some(cr * gcols + cc),
+                    x: *cc as f32 * 1.2,
+                    y: *cr as f32 * 0.7,
+                    w: 1.0,
+                    shape: super::Shape::Dot,
+                    ring: 0,
+                };
+                leds.push((led, 0, i));
+            }
+        }
+        Layout::Strip => {
+            for c in 0..model.cols as usize {
+                let led = Led {
+                    name: format!("LED {}", c + 1),
+                    chroma: (c < gcols).then_some(c),
+                    x: c as f32,
+                    y: 0.0,
+                    w: 1.0,
+                    shape: super::Shape::Dot,
+                    ring: 0,
+                };
+                leds.push((led, 0, c));
+            }
+        }
+        Layout::Grid => {
+            let (rows, cols) = (model.rows.max(1) as usize, model.cols.max(1) as usize);
+            let (grows, _) = model.kind.grid();
+            let keys = model.kind == ChromaKind::Keyboard && rows > 1;
+            for r in 0..rows {
+                for c in 0..cols {
+                    // Spread the matrix over the whole Chroma grid of its kind.
+                    let cr = r * grows / rows;
+                    let cc = c * gcols / cols;
+                    let led = Led {
+                        name: if rows == 1 { format!("LED {}", c + 1) } else { format!("Row {} · {}", r + 1, c + 1) },
+                        chroma: Some(cr * gcols + cc),
+                        x: c as f32 * if keys { 1.0 } else { 1.2 },
+                        y: r as f32 * if keys { 1.0 } else { 1.2 },
+                        w: if keys { 0.9 } else { 1.0 },
+                        shape: if keys { super::Shape::Key } else { super::Shape::Dot },
+                        ring: 0,
+                    };
+                    leds.push((led, r, c));
+                }
+            }
+        }
+        Layout::SingleZone => leds.push((
+            Led {
+                name: "All".into(),
+                chroma: None,
+                x: 0.0,
+                y: 0.0,
+                w: 3.0,
+                shape: super::Shape::Bar,
+                ring: 0,
+            },
+            0,
+            0,
+        )),
+    }
+    leds
+}
+
+// ---------------------------------------------------------------------------
+// Transport
+// ---------------------------------------------------------------------------
+
+pub fn build_report(tid: u8, class: u8, id: u8, size: u8, args: &[u8]) -> [u8; REPORT_LEN + 1] {
+    let mut buf = [0u8; REPORT_LEN + 1]; // buf[0] = HID report id 0
+    let r = &mut buf[1..];
+    r[1] = tid;
+    r[5] = size;
+    r[6] = class;
+    r[7] = id;
+    let n = args.len().min(80);
+    r[8..8 + n].copy_from_slice(&args[..n]);
+    r[88] = r[2..88].iter().fold(0, |a, b| a ^ b);
+    buf
+}
+
+pub struct Response {
+    pub status: u8,
+    pub args: [u8; 80],
+}
+
+pub struct RazerDevice {
+    dev: HidDevice,
+    pub model: Model,
+    pub tid: u8,
+    /// Matrix (row, col) of each LED, parallel to the description's LEDs.
+    cells: Vec<(usize, usize)>,
+    custom_mode_set: bool,
+    writes: u32,
+}
+
+impl RazerDevice {
+    pub fn transact(&self, class: u8, id: u8, size: u8, args: &[u8]) -> Result<Response, String> {
+        let req = build_report(self.tid, class, id, size, args);
+        self.dev
+            .send_feature_report(&req)
+            .map_err(|e| e.to_string())?;
+        for _ in 0..8 {
+            std::thread::sleep(Duration::from_millis(1));
+            let mut buf = [0u8; REPORT_LEN + 1];
+            let n = self
+                .dev
+                .get_feature_report(&mut buf)
+                .map_err(|e| e.to_string())?;
+            if n < REPORT_LEN {
+                return Err(format!("short reply ({n} bytes)"));
+            }
+            let status = buf[1];
+            // Other software (e.g. Razer's own service) shares this report
+            // buffer; ignore replies that are not to our command.
+            if status == STATUS_BUSY || buf[7] != class || buf[8] != id {
+                continue;
+            }
+            let mut args = [0u8; 80];
+            args.copy_from_slice(&buf[9..89]);
+            return Ok(Response { status, args });
+        }
+        Err("no reply from device (busy or in use by other software)".into())
+    }
+
+    fn ok(&self, class: u8, id: u8, size: u8, args: &[u8]) -> Result<Response, String> {
+        let r = self.transact(class, id, size, args)?;
+        if r.status != STATUS_OK {
+            return Err(format!("device returned status {:#04x}", r.status));
+        }
+        Ok(r)
+    }
+
+    pub fn serial(&self) -> Option<String> {
+        let r = self.ok(0x00, 0x82, 0x16, &[]).ok()?;
+        let s: String = r.args[..22]
+            .iter()
+            .take_while(|b| **b != 0)
+            .map(|b| *b as char)
+            .collect();
+        let s = s.trim().to_string();
+        (!s.is_empty()).then_some(s)
+    }
+}
+
+impl Driver for RazerDevice {
+    fn write(&mut self, out: &Output) -> Result<(), String> {
+        if let Layout::SingleZone = self.model.layout {
+            let c = out.colors.first().copied().unwrap_or_default();
+            // Extended matrix effect: static, all LEDs.
+            self.ok(
+                0x0F,
+                0x02,
+                0x09,
+                &[0x00, 0x00, 0x01, 0x00, 0x00, 0x01, c.r, c.g, c.b],
+            )?;
+            return Ok(());
+        }
+        let rows = self.model.rows as usize;
+        let cols = self.model.cols as usize;
+        let mut matrix = vec![Rgb::BLACK; rows * cols];
+        for (c, (r, col)) in out.colors.iter().zip(&self.cells) {
+            matrix[r * cols + col] = *c;
+        }
+        if self.model.driver_mode && !self.custom_mode_set {
+            // Docks and charging pads only take frames in "driver mode".
+            self.ok(0x00, 0x04, 0x02, &[0x03, 0x00])?;
+        }
+        for r in 0..rows {
+            let row = &matrix[r * cols..(r + 1) * cols];
+            // One report holds 80 argument bytes: at most 25 LEDs after the header.
+            for (k, chunk) in row.chunks(FRAME_CHUNK).enumerate() {
+                let start = k * FRAME_CHUNK;
+                let stop = start + chunk.len() - 1;
+                let rgb = chunk.iter().flat_map(|p| [p.r, p.g, p.b]);
+                let (r8, s8, e8) = (r as u8, start as u8, stop as u8);
+                match self.model.proto {
+                    Proto::Extended | Proto::ExtendedExact => {
+                        let args: Vec<u8> = [0, 0, r8, s8, e8].into_iter().chain(rgb).collect();
+                        let size = if self.model.proto == Proto::Extended { 0x47 } else { args.len() as u8 };
+                        self.ok(0x0F, 0x03, size, &args)?;
+                    }
+                    Proto::Standard => {
+                        let args: Vec<u8> = [0xFF, r8, s8, e8].into_iter().chain(rgb).collect();
+                        self.ok(0x03, 0x0B, 0x46, &args)?;
+                    }
+                    Proto::OneRow => {
+                        let args: Vec<u8> = [s8, e8].into_iter().chain(rgb).collect();
+                        self.ok(0x03, 0x0C, 0x32, &args)?;
+                    }
+                }
+            }
+        }
+        self.writes = self.writes.wrapping_add(1);
+        if self.model.std_effect {
+            // Older devices show a frame once the custom effect is (re)selected,
+            // as OpenRazer does after every frame.
+            self.ok(0x03, 0x0A, 0x02, &[0x05, 0x00])?;
+            self.custom_mode_set = true;
+        } else if !self.custom_mode_set || self.writes % 150 == 0 {
+            // Switch to custom-frame mode once, and again now and then in case
+            // other software changed the effect.
+            self.ok(0x0F, 0x02, 0x0C, &[0x00, 0x00, 0x08])?;
+            self.custom_mode_set = true;
+        }
+        Ok(())
+    }
+}
+
+/// A Razer device found on the bus (one entry per physical device).
+pub struct Found {
+    pub pid: u16,
+    pub key: String,
+    /// HID collection paths of this device, best candidates first.
+    pub paths: Vec<std::ffi::CString>,
+}
+
+/// Group HID collections by physical device. Identical models are told apart
+/// by the USB instance part of the path (`...#7&28ebafb7&0&0000#...`) of
+/// their control collection; with one device of a model the key is VID:PID.
+pub fn scan(api: &HidApi) -> Vec<Found> {
+    let mut out: Vec<Found> = Vec::new();
+    let mut entries: Vec<_> = api
+        .device_list()
+        .filter(|d| d.vendor_id() == RAZER_VID)
+        .collect();
+    // Razer's control channel is normally a generic-desktop collection that
+    // accepts feature reports (the mouse-usage one on keyboards); try it first.
+    entries.sort_by_key(|d| {
+        (
+            !(d.usage_page() == 1 && d.usage() == 2),
+            d.interface_number().max(0),
+            d.usage(),
+        )
+    });
+    for d in entries {
+        let key = format!("razer:{:04X}", d.product_id());
+        let path = d.path().to_owned();
+        match out.iter_mut().find(|f| f.key == key) {
+            Some(f) => f.paths.push(path),
+            None => out.push(Found {
+                pid: d.product_id(),
+                key,
+                paths: vec![path],
+            }),
+        }
+    }
+    out
+}
+
+/// Open the device: try each collection until one answers a firmware query.
+pub fn open(api: &HidApi, found: &Found) -> Result<(DeviceDesc, Box<dyn Driver>), String> {
+    let model = model_for(found.pid);
+    // The known transaction id first, then the others devices use.
+    let mut tids: Vec<u8> = vec![model.tid];
+    tids.extend([0x1F, 0x3F, 0xFF, 0x9F, 0x80].into_iter().filter(|&t| t != model.tid));
+    tids.retain(|&t| t != 0);
+    let mut last_err = String::from("no usable HID interface");
+    // Razer's own service talks to the same collection; a first attempt can
+    // collide with it, so go round a few times before giving up.
+    for attempt in 0..3 {
+        if attempt > 0 {
+            std::thread::sleep(Duration::from_millis(150));
+        }
+        for path in &found.paths {
+            let Ok(dev) = api.open_path(path) else {
+                continue;
+            };
+            let leds = leds_for(&model);
+            let mut rd = RazerDevice {
+                dev,
+                model,
+                tid: tids[0],
+                cells: leds.iter().map(|(_, r, c)| (*r, *c)).collect(),
+                custom_mode_set: false,
+                writes: 0,
+            };
+            for &tid in &tids {
+                rd.tid = tid;
+                match rd.transact(0x00, 0x81, 0x02, &[]) {
+                    Ok(r) if r.status == STATUS_OK => {
+                        log::info!("{}: answers on transaction id {:#04X}", model.name, tid);
+                        let mut notes = Vec::new();
+                        if !model.tested {
+                            notes.push("This model's layout comes from OpenRazer data and has not been tested with Polychrome yet.".into());
+                        }
+                        if let Layout::SingleZone = model.layout {
+                            notes.push(format!("Unknown Razer model (PID {:04X}): controlled as a single colour zone.", found.pid));
+                        }
+                        let desc = DeviceDesc {
+                            hw_modes: Vec::new(),
+                            argb_headers: 0,
+                            key: found.key.clone(),
+                            name: if let Layout::SingleZone = model.layout {
+                                format!("Razer device {:04X}", found.pid)
+                            } else {
+                                model.name.into()
+                            },
+                            vendor: "Razer".into(),
+                            backend: "Razer HID",
+                            kind: model.kind,
+                            leds: leds.into_iter().map(|(l, _, _)| l).collect(),
+                            firmware: Some(format!("v{}.{}", r.args[0], r.args[1])),
+                            serial: rd.serial(),
+                            notes,
+                        };
+                        return Ok((desc, Box::new(rd)));
+                    }
+                    Ok(r) => last_err = format!("status {:#04x}", r.status),
+                    Err(e) => last_err = e,
+                }
+            }
+        }
+    }
+    Err(last_err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn main_block_rows_are_15_units_wide() {
+        for cr in 1..=5 {
+            let end = (1..=14)
+                .filter(|&cc| !KEY_NAMES[cr][cc].is_empty() && !iso_only(cr, cc))
+                .map(|cc| {
+                    let (x, w) = key_geom(cr, cc);
+                    x + w
+                })
+                .fold(0.0_f32, f32::max);
+            assert_eq!(end, 15.0, "row {cr}");
+        }
+    }
+
+    #[test]
+    fn checksum() {
+        let r = build_report(0x1F, 0x00, 0x82, 0x16, &[]);
+        assert_eq!(r[89], 0x00 ^ 0x16 ^ 0x00 ^ 0x82);
+    }
+
+    #[test]
+    fn openrazer_table_is_sane() {
+        let db = super::super::razer_db::DB;
+        assert!(db.len() > 150);
+        let mut pids: Vec<u16> = db.iter().map(|e| e.pid).collect();
+        pids.sort();
+        pids.dedup();
+        assert_eq!(pids.len(), db.len(), "duplicate PIDs");
+        assert!(db.iter().all(|e| e.rows > 0 && e.cols > 0 && e.tid != 0));
+    }
+
+    #[test]
+    fn models_take_the_table() {
+        // Tested on hardware: own transaction id kept.
+        let mini = model_for(0x0257);
+        assert_eq!((mini.tid, mini.proto), (0x3F, Proto::Extended));
+        // Older board: standard command set.
+        let bw = model_for(0x0203);
+        assert_eq!(bw.proto, Proto::Standard);
+        assert!(bw.std_effect);
+        // Not drawn by hand: a grid with one LED per matrix cell.
+        let e = super::super::razer_db::DB.iter().find(|e| !MODELS.iter().any(|m| m.pid == e.pid) && e.kind == ChromaKind::Mouse && e.cols > 1).unwrap();
+        let m = model_for(e.pid);
+        assert!(matches!(m.layout, Layout::Grid));
+        assert_eq!(leds_for(&m).len(), e.rows as usize * e.cols as usize);
+        // Every LED lands on the Chroma grid of its kind.
+        for e in super::super::razer_db::DB {
+            let m = model_for(e.pid);
+            let n = m.kind.len();
+            assert!(leds_for(&m).iter().all(|(l, _, _)| l.chroma.map_or(true, |c| c < n)), "{}", e.name);
+        }
+    }
+
+    #[test]
+    fn huntsman_mini_layout() {
+        let leds = leds_for(&model_for(0x0257));
+        let esc = leds.iter().find(|(l, _, _)| l.name == "Esc").unwrap();
+        assert_eq!((esc.1, esc.2), (0, 1));
+        assert_eq!(esc.0.chroma, Some(1));
+        let q = leds.iter().find(|(l, _, _)| l.name == "Q").unwrap();
+        assert_eq!((q.1, q.2), (1, 2));
+        let bksp = leds.iter().find(|(l, _, _)| l.name == "Bksp").unwrap();
+        assert_eq!((bksp.1, bksp.2), (0, 14));
+        assert_eq!(q.0.chroma, Some(2 * 22 + 2));
+        assert!(leds.len() >= 60 && leds.len() <= 75, "{}", leds.len());
+    }
+}

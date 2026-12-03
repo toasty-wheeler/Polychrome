@@ -1,0 +1,178 @@
+//! Device backends. Each backend finds devices and hands the engine a
+//! [`DeviceDesc`] (what to show) plus a [`Driver`] (how to light it).
+
+pub mod aorus_lcd;
+pub mod fusion_gpu;
+pub mod aura;
+pub mod comport;
+pub mod demo;
+pub mod gravastar;
+pub mod hmhub;
+pub mod kraken;
+pub mod openrgb;
+pub mod razer;
+pub mod razer_db;
+pub mod skydimo;
+
+use chroma_types::{ChromaKind, Rgb};
+use std::time::Duration;
+
+/// One controllable LED.
+#[derive(Clone, Debug)]
+pub struct Led {
+    pub name: String,
+    /// Explicit cell in the Chroma SDK grid of the device's category. LEDs
+    /// without one sample the grid by their position.
+    pub chroma: Option<usize>,
+    /// Layout position for the preview and position-based effects, in key units.
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    /// How the LED is drawn (and how big it is on the canvas).
+    pub shape: Shape,
+    /// Which fan ring the LED sits on (0 = none), for per-fan effects.
+    pub ring: u16,
+}
+
+/// Drawing hint for an LED.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Shape {
+    #[default]
+    Square,
+    /// Keyboard key (keycap).
+    Key,
+    /// Small round LED (board LEDs, ARGB strips).
+    Dot,
+    /// Segment of a ring around the device's centre (pump heads).
+    Ring,
+    /// Round logo in the middle of a ring.
+    Logo,
+    /// Lit ring around a graphics card fan.
+    Fan,
+    /// Light bar (graphics card side strips).
+    Bar,
+}
+
+impl Led {
+    pub fn at(name: impl Into<String>, x: f32, y: f32) -> Self {
+        Led {
+            name: name.into(),
+            chroma: None,
+            x,
+            y,
+            w: 1.0,
+            shape: Shape::Square,
+            ring: 0,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct DeviceDesc {
+    /// Stable id used for settings.
+    pub key: String,
+    pub name: String,
+    pub vendor: String,
+    /// "Razer HID", "ASUS Aura USB", "OpenRGB", ...
+    pub backend: &'static str,
+    pub kind: ChromaKind,
+    pub leds: Vec<Led>,
+    pub firmware: Option<String>,
+    pub serial: Option<String>,
+    /// Shown under the device header (limitations, untested models...).
+    pub notes: Vec<String>,
+    /// Effects the device can run by itself (OpenRGB modes), if any.
+    pub hw_modes: Vec<HwMode>,
+    /// Addressable RGB headers on the device (Aura boards), plugged in or not.
+    pub argb_headers: usize,
+}
+
+/// A built-in (hardware) effect a device offers.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HwMode {
+    pub name: String,
+    pub has_speed: bool,
+    /// How many colours the user can pick (0 = none, the effect picks its own).
+    pub colors_min: u32,
+    pub colors_max: u32,
+    /// Takes one colour per LED rather than a mode colour list.
+    pub per_led: bool,
+    /// Each LED (zone) can run the effect in either direction.
+    pub has_direction: bool,
+}
+
+/// What the engine wants on the device: per-LED colours plus a description
+/// of the effect, for devices that only take hardware effects.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Hint {
+    Static(Rgb),
+    Breathing(Rgb, f32),
+    Spectrum(f32),
+    Off,
+    /// A built-in device effect by name: speed 0..1, colours.
+    /// `reverse`: per LED, run the effect the other way (devices with direction).
+    Hardware { mode: String, speed: f32, colors: Vec<Rgb>, reverse: Vec<bool> },
+    /// Anything else (games, wave, custom...): use the colours.
+    Frame,
+}
+
+pub struct Output<'a> {
+    pub colors: &'a [Rgb],
+    pub hint: Hint,
+    /// Overall brightness 0..1 (already applied to `colors`).
+    pub brightness: f32,
+}
+
+pub trait Driver: Send {
+    fn write(&mut self, out: &Output) -> Result<(), String>;
+    /// Minimum time between writes.
+    fn min_interval(&self) -> Duration {
+        Duration::from_millis(33)
+    }
+    /// True if the device only takes hardware effects: the engine then writes
+    /// when the hint changes rather than on every colour change.
+    fn hint_driven(&self) -> bool {
+        false
+    }
+    /// Re-send even unchanged frames this often, to win against other
+    /// software writing to the same device. `None` = never.
+    fn keepalive(&self) -> Option<Duration> {
+        Some(Duration::from_secs(2))
+    }
+    /// Change the number of LEDs on resizable zones; returns the new LED list.
+    fn resize(&mut self, _headers: &[aura::HeaderCfg]) -> Option<Vec<Led>> {
+        None
+    }
+    /// The PC is about to sleep: leave the lights off in a way that lasts
+    /// through sleep. `out` is all black.
+    fn sleep(&mut self, out: &Output) -> Result<(), String> {
+        self.write(out)
+    }
+    /// The PC woke from sleep: the device may have reset to its own effect.
+    fn resumed(&mut self) {}
+}
+
+/// Lay LEDs out on a circle (fans, pump rings).
+/// The round logo in the middle of a pump head.
+pub fn logo(x: f32, y: f32) -> Led {
+    Led {
+        shape: Shape::Logo,
+        ..Led::at("Logo", x, y)
+    }
+}
+
+pub fn ring(prefix: &str, n: usize, cx: f32, cy: f32, r: f32) -> Vec<Led> {
+    (0..n)
+        .map(|i| {
+            let a = i as f32 / n as f32 * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
+            Led {
+                shape: Shape::Ring,
+                ..Led::at(
+                    format!("{prefix} {}", i + 1),
+                    cx + a.cos() * r,
+                    cy + a.sin() * r,
+                )
+            }
+        })
+        .collect()
+}
