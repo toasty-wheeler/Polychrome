@@ -1,4 +1,4 @@
-# Polychrome
+# Polychrome - an RGB Fan speed hub
 
 Open-source RGB lighting and fan control for Windows, written in Rust. Plug a
 device in and it shows up; give each device (or each key) its own effect, and
