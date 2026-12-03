@@ -129,6 +129,12 @@ and sensor access, and the bundled OpenRGB.
 
 ## Supported devices
 
+Polychrome drives the devices below itself, and hundreds more through the
+bundled OpenRGB 1.1. **To check whether your device works, look it up in
+[OpenRGB's supported devices list](https://openrgb.org/devices_1.1.html)**
+(filter by type: graphics cards, motherboards, RAM, mice, keyboards, coolers,
+LED strips and more). Anything marked supported there shows up in Polychrome.
+
 | Device | How | Status |
 |---|---|---|
 | Razer Huntsman Mini | Razer HID protocol, per key | Tested |
@@ -140,7 +146,7 @@ and sensor access, and the bundled OpenRGB.
 | GIGABYTE AORUS LCD Edge View (graphics card screen) | NVIDIA I2C, address 0x61 | Tested (RTX 3070 Ti Master, F2.0) |
 | HM Hub Pro (USB hub with a screen, C019:0401) | CDC serial | Tested (fw 1.3.7) |
 | Skydimo ambilight strips, light bars and LED strips | Adalight-style serial (CH340) or HID | Untested (written from Skydimo's controller plugins) |
-| RAM, other graphics cards, and anything else OpenRGB knows | Bundled OpenRGB (SDK server) | Tested |
+| RAM, other graphics cards, and anything else OpenRGB knows ([list](https://openrgb.org/devices_1.1.html)) | Bundled OpenRGB (SDK server) | Tested |
 | Motherboard fans and temperatures | LibreHardwareMonitor (helper process) | Tested |
 
 Polychrome never writes to the Aura controller's flash and never sends pump
