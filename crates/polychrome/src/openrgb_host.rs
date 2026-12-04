@@ -32,6 +32,11 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// Whether to turn off an OpenRGB detector: only when Polychrome drives
 /// every USB id it covers (so a device Polychrome can't light properly is
 /// never left without a driver). None for detectors not in the table.
+///
+/// Razer devices OpenRazer describes are driven by Polychrome and their
+/// OpenRGB detectors are off, because OpenRGB's Razer support missed keyboard
+/// zones and two programs can't share a Razer device's report buffer. See
+/// docs/razer.md before changing this.
 fn is_native_detector(name: &str) -> Option<bool> {
     let mut any = false;
     for (_, vid, pid) in crate::devices::openrgb_detectors().filter(|(n, ..)| *n == name) {
@@ -498,7 +503,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
             dir.join("OpenRGB.json"),
-            r#"{"Detectors":{"detectors":{"Razer Future Mouse 9":false,"Razer Cobra":false,"ENE DRAM":true}},"Server":{"default_port":6742}}"#,
+            r#"{"Detectors":{"detectors":{"Razer Future Mouse 9":false,"Razer Kraken V3":false,"Razer Cobra":true,"ENE DRAM":true}},"Server":{"default_port":6742}}"#,
         )
         .unwrap();
         prepare_config(&dir).unwrap();
@@ -510,10 +515,13 @@ mod tests {
         assert_eq!(d["ASUS Aura Motherboard"], false);
         assert_eq!(d["ASUS Aura Addressable"], false);
         assert_eq!(d["NZXT Kraken X2"], false);
-        // Razer models Polychrome doesn't know stay with OpenRGB, including
+        // Zone-lit models and Kraken headsets from OpenRazer's data: off,
+        // even when an earlier version had them on.
+        assert_eq!(d["Razer Cobra"], false);
+        assert_eq!(d["Razer Kraken Ultimate"], false);
+        // Razer models OpenRazer can't drive stay with OpenRGB, including
         // ones an earlier version turned off.
         assert_eq!(d["Razer Kraken V3"], true);
-        assert_eq!(d["Razer Cobra"], true);
         assert_eq!(d["Razer Chroma Addressable RGB Controller"], true);
         assert_eq!(d["Razer Future Mouse 9"], true);
         // Everything else is left alone.

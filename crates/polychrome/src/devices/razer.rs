@@ -37,6 +37,86 @@ pub enum Layout {
     Grid,
     /// Unknown model: one zone, set with the extended "static colour" effect.
     SingleZone,
+    /// A model OpenRazer lights as whole zones (devices/razer_zones.rs):
+    /// one LED per zone, each set with the model's static-colour command.
+    Zones(&'static [Zone], StaticCmd),
+}
+
+/// A lighting zone of a zone-lit model (OpenRazer's LED ids). Not every
+/// variant appears in the current table; all are kept so a regenerated
+/// table compiles whatever OpenRazer adds.
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Zone {
+    Logo,
+    Scroll,
+    Backlight,
+    Left,
+    Right,
+    /// The whole device as one zone.
+    Whole,
+}
+
+impl Zone {
+    pub fn led_id(self) -> u8 {
+        match self {
+            Zone::Scroll => 0x01,
+            Zone::Logo => 0x04,
+            Zone::Backlight => 0x05,
+            Zone::Right => 0x10,
+            Zone::Left => 0x11,
+            Zone::Whole => 0x00,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Zone::Logo => "Logo",
+            Zone::Scroll => "Scroll wheel",
+            Zone::Backlight => "Backlight",
+            Zone::Left => "Left side",
+            Zone::Right => "Right side",
+            Zone::Whole => "Lighting",
+        }
+    }
+
+    /// Where the zone sits when drawn (a mouse seen from above).
+    fn pos(self) -> (f32, f32) {
+        match self {
+            Zone::Scroll => (1.5, 0.0),
+            Zone::Backlight => (1.5, 1.5),
+            Zone::Logo => (1.5, 3.0),
+            Zone::Left => (0.0, 1.5),
+            Zone::Right => (3.0, 1.5),
+            Zone::Whole => (0.0, 0.0),
+        }
+    }
+}
+
+/// How a zone-lit model takes a static colour (OpenRazer's request names).
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StaticCmd {
+    /// LED state, colour, then effect "static" (class 0x03, ids 0x00/0x01/0x02;
+    /// razer_chroma_standard_set_led_*), per zone. Older mice.
+    StandardLed,
+    /// Extended matrix effect "static" (class 0x0F id 0x02), per zone.
+    Extended,
+    /// Mouse extended matrix effect "static" (class 0x03 id 0x0D), per zone.
+    MouseExtended,
+    /// Standard matrix effect "static" (class 0x03 id 0x0A), whole device.
+    StandardMatrix,
+}
+
+/// One device of the zone table (devices/razer_zones.rs).
+#[derive(Clone, Copy, Debug)]
+pub struct ZoneEntry {
+    pub pid: u16,
+    pub name: &'static str,
+    pub kind: ChromaKind,
+    pub zones: &'static [Zone],
+    pub cmd: StaticCmd,
+    pub tid: u8,
 }
 
 /// How a device takes per-LED frames (OpenRazer's names in brackets).
@@ -440,6 +520,22 @@ pub fn model_for(pid: u16) -> Model {
                 driver_mode: e.driver_mode,
             }
         }
+        (None, None) if super::razer_zones::ZONES.iter().any(|e| e.pid == pid) => {
+            let e = super::razer_zones::ZONES.iter().find(|e| e.pid == pid).unwrap();
+            Model {
+                pid,
+                name: e.name,
+                kind: e.kind,
+                rows: 1,
+                cols: e.zones.len() as u8,
+                tid: e.tid,
+                layout: Layout::Zones(e.zones, e.cmd),
+                tested: false,
+                proto: Proto::Extended,
+                std_effect: false,
+                driver_mode: false,
+            }
+        }
         (None, None) => Model {
             pid,
             name: "Razer device",
@@ -637,6 +733,25 @@ pub fn leds_for(model: &Model) -> Vec<(Led, usize, usize)> {
                 }
             }
         }
+        Layout::Zones(zones, _) => {
+            for (i, z) in zones.iter().enumerate() {
+                let (x, y) = z.pos();
+                let whole = *z == Zone::Whole;
+                leds.push((
+                    Led {
+                        name: z.name().into(),
+                        chroma: None,
+                        x,
+                        y,
+                        w: if whole { 3.0 } else { 1.0 },
+                        shape: if whole { super::Shape::Bar } else { super::Shape::Dot },
+                        ring: 0,
+                    },
+                    0,
+                    i,
+                ));
+            }
+        }
         Layout::SingleZone => leds.push((
             Led {
                 name: "All".into(),
@@ -684,6 +799,11 @@ pub struct RazerDevice {
     cells: Vec<(usize, usize)>,
     custom_mode_set: bool,
     writes: u32,
+    /// Zone-lit models: the colour each zone last got.
+    zone_sent: Vec<Option<Rgb>>,
+    /// Zone-lit models: 0x00 (don't save) unless the device refuses it.
+    zone_store: u8,
+    zone_last: Option<std::time::Instant>,
 }
 
 impl RazerDevice {
@@ -735,8 +855,63 @@ impl RazerDevice {
     }
 }
 
+impl RazerDevice {
+    /// Zone-lit models: send each zone's colour when it changes (and all of
+    /// them now and then, in case other software changed the device).
+    fn write_zones(&mut self, zones: &[Zone], cmd: StaticCmd, out: &Output) -> Result<(), String> {
+        self.writes = self.writes.wrapping_add(1);
+        if self.zone_sent.len() != zones.len() || self.writes % 300 == 0 {
+            self.zone_sent = vec![None; zones.len()];
+        }
+        // Saving to the device's memory (the fallback) is kept to 2 a second.
+        if self.zone_store != 0x00 && self.zone_last.is_some_and(|t| t.elapsed() < Duration::from_millis(500)) {
+            return Ok(());
+        }
+        for (i, z) in zones.iter().enumerate() {
+            let c = out.colors.get(i).copied().unwrap_or_default();
+            if self.zone_sent[i] == Some(c) {
+                continue;
+            }
+            for (class, id, size, args) in zone_reports(cmd, *z, c, self.zone_store) {
+                match self.ok(class, id, size, &args) {
+                    Ok(_) => {}
+                    Err(e) if self.zone_store == 0x00 && cmd != StaticCmd::StandardMatrix => {
+                        log::info!("{}: no-save colour refused ({e}); saving colours instead", self.model.name);
+                        self.zone_store = 0x01;
+                        self.zone_sent = vec![None; zones.len()];
+                        return Ok(());
+                    }
+                    Err(e) => return Err(e),
+                }
+            }
+            self.zone_sent[i] = Some(c);
+            self.zone_last = Some(std::time::Instant::now());
+        }
+        Ok(())
+    }
+}
+
+/// The reports that set one zone to a static colour: (class, id, size, args).
+/// `store` is OpenRazer's storage byte (0x00 don't save, 0x01 save).
+pub fn zone_reports(cmd: StaticCmd, zone: Zone, c: Rgb, store: u8) -> Vec<(u8, u8, u8, Vec<u8>)> {
+    let led = zone.led_id();
+    match cmd {
+        StaticCmd::StandardLed => vec![
+            (0x03, 0x00, 0x03, vec![store, led, 0x01]),
+            (0x03, 0x01, 0x05, vec![store, led, c.r, c.g, c.b]),
+            (0x03, 0x02, 0x03, vec![store, led, 0x00]),
+        ],
+        StaticCmd::Extended => vec![(0x0F, 0x02, 0x09, vec![store, led, 0x01, 0x00, 0x00, 0x01, c.r, c.g, c.b])],
+        StaticCmd::MouseExtended => vec![(0x03, 0x0D, 0x06, vec![store, led, 0x06, c.r, c.g, c.b])],
+        StaticCmd::StandardMatrix => vec![(0x03, 0x0A, 0x04, vec![0x06, c.r, c.g, c.b])],
+    }
+}
+
 impl Driver for RazerDevice {
     fn write(&mut self, out: &Output) -> Result<(), String> {
+        if let Layout::Zones(zones, cmd) = self.model.layout {
+            return self.write_zones(zones, cmd, out);
+        }
         if let Layout::SingleZone = self.model.layout {
             let c = out.colors.first().copied().unwrap_or_default();
             // Extended matrix effect: static, all LEDs.
@@ -810,10 +985,14 @@ pub struct Found {
 /// Group HID collections by physical device. Identical models are told apart
 /// by the USB instance part of the path (`...#7&28ebafb7&0&0000#...`) of
 /// their control collection; with one device of a model the key is VID:PID.
-/// Whether Polychrome knows this Razer model (from OpenRazer's data or its
-/// own table), so it can light it properly.
+/// Whether Polychrome knows this Razer model from OpenRazer's data (per-LED
+/// table, zone table, Kraken headsets) or its own table, so it can light it
+/// properly. See docs/razer.md for why these never go to OpenRGB.
 pub fn supported(pid: u16) -> bool {
-    super::razer_db::DB.iter().any(|e| e.pid == pid) || MODELS.iter().any(|m| m.pid == pid)
+    super::razer_db::DB.iter().any(|e| e.pid == pid)
+        || MODELS.iter().any(|m| m.pid == pid)
+        || super::razer_zones::ZONES.iter().any(|e| e.pid == pid)
+        || super::razer_headset::model(pid).is_some()
 }
 
 /// Razer devices to drive natively: the models Polychrome knows, plus
@@ -852,6 +1031,9 @@ pub fn scan(api: &HidApi) -> Vec<Found> {
 
 /// Open the device: try each collection until one answers a firmware query.
 pub fn open(api: &HidApi, found: &Found) -> Result<(DeviceDesc, Box<dyn Driver>), String> {
+    if super::razer_headset::model(found.pid).is_some() {
+        return super::razer_headset::open(api, found);
+    }
     let model = model_for(found.pid);
     // The known transaction id first, then the others devices use.
     let mut tids: Vec<u8> = vec![model.tid];
@@ -876,6 +1058,9 @@ pub fn open(api: &HidApi, found: &Found) -> Result<(DeviceDesc, Box<dyn Driver>)
                 cells: leds.iter().map(|(_, r, c)| (*r, *c)).collect(),
                 custom_mode_set: false,
                 writes: 0,
+                zone_sent: Vec::new(),
+                zone_store: 0x00,
+                zone_last: None,
             };
             for &tid in &tids {
                 rd.tid = tid;
@@ -885,6 +1070,9 @@ pub fn open(api: &HidApi, found: &Found) -> Result<(DeviceDesc, Box<dyn Driver>)
                         let mut notes = Vec::new();
                         if !model.tested {
                             notes.push("This model's layout comes from OpenRazer data and has not been tested with Polychrome yet.".into());
+                        }
+                        if let Layout::Zones(..) = model.layout {
+                            notes.push("Lit as whole zones, as OpenRazer does for this model (it has no per-LED control).".into());
                         }
                         if let Layout::SingleZone = model.layout {
                             notes.push(format!("Unknown Razer model (PID {:04X}): controlled as a single colour zone.", found.pid));
@@ -933,6 +1121,43 @@ mod tests {
                 .fold(0.0_f32, f32::max);
             assert_eq!(end, 15.0, "row {cr}");
         }
+    }
+
+    #[test]
+    fn zone_table_is_sane() {
+        assert!(super::super::razer_zones::ZONES.len() >= 20);
+        for e in super::super::razer_zones::ZONES {
+            assert!(!e.zones.is_empty(), "{}", e.name);
+            assert!(super::super::razer_db::DB.iter().all(|d| d.pid != e.pid), "{} is also per-LED", e.name);
+            let m = model_for(e.pid);
+            assert!(matches!(m.layout, Layout::Zones(..)), "{}", e.name);
+            assert_eq!(leds_for(&m).len(), e.zones.len(), "{}", e.name);
+            assert!(supported(e.pid));
+        }
+        // Cobra: logo only, extended command, transaction id 0x1F.
+        let cobra = model_for(0x00A3);
+        assert_eq!((cobra.tid, leds_for(&cobra).len()), (0x1F, 1));
+        assert!(supported(0x0527)); // Kraken Ultimate (headset driver)
+        assert!(!supported(0x0549)); // Kraken V3: not in OpenRazer
+    }
+
+    #[test]
+    fn zone_commands() {
+        let c = Rgb { r: 1, g: 2, b: 3 };
+        assert_eq!(
+            zone_reports(StaticCmd::Extended, Zone::Logo, c, 0),
+            vec![(0x0F, 0x02, 0x09, vec![0, 0x04, 0x01, 0, 0, 0x01, 1, 2, 3])]
+        );
+        assert_eq!(
+            zone_reports(StaticCmd::StandardLed, Zone::Scroll, c, 1),
+            vec![
+                (0x03, 0x00, 0x03, vec![1, 0x01, 0x01]),
+                (0x03, 0x01, 0x05, vec![1, 0x01, 1, 2, 3]),
+                (0x03, 0x02, 0x03, vec![1, 0x01, 0x00]),
+            ]
+        );
+        assert_eq!(zone_reports(StaticCmd::MouseExtended, Zone::Backlight, c, 0), vec![(0x03, 0x0D, 0x06, vec![0, 0x05, 0x06, 1, 2, 3])]);
+        assert_eq!(zone_reports(StaticCmd::StandardMatrix, Zone::Whole, c, 0), vec![(0x03, 0x0A, 0x04, vec![0x06, 1, 2, 3])]);
     }
 
     #[test]

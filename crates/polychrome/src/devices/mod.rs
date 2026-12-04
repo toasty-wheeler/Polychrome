@@ -13,6 +13,8 @@ pub mod openrgb;
 pub mod panel;
 pub mod razer;
 pub mod razer_db;
+pub mod razer_headset;
+pub mod razer_zones;
 pub mod skydimo;
 
 use chroma_types::{ChromaKind, Rgb};

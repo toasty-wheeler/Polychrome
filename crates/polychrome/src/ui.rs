@@ -787,7 +787,7 @@ impl App {
                 let mut ram: Option<bool> = None;
                 section(ui, "OpenRGB (graphics cards, RAM and more)", |ui| {
                     if bundled {
-                        ui.label("RAM sticks, graphics cards and hundreds of other devices come from OpenRGB, which is included with Polychrome and runs in the background with no window. Devices Polychrome drives itself (the Razer models it knows, Aura USB, Kraken, Gravastar) are left out of it; other Razer devices, such as headsets and speakers, come through OpenRGB.");
+                        ui.label("RAM sticks, graphics cards and hundreds of other devices come from OpenRGB, which is included with Polychrome and runs in the background with no window. Devices Polychrome drives itself (Razer devices from OpenRazer's data, Aura USB, Kraken, Gravastar) are left out of it; only Razer devices OpenRazer doesn't support, such as newer headsets and speakers, come through OpenRGB.");
                     } else {
                         ui.label("RAM sticks and most graphics cards are lit over the SMBus/I²C bus, which needs a kernel driver. OpenRGB does that safely. Run it with its SDK server on, and its devices show up here.");
                     }

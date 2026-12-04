@@ -142,7 +142,12 @@ LED strips and more). Anything marked supported there shows up in Polychrome.
 |---|---|---|
 | Razer Huntsman Mini | Razer HID protocol, per key | Tested |
 | Other Razer keyboards / mice / mousepads | Razer HID protocol (OpenRazer data) | Untested |
-| Razer models not in OpenRazer's data (Kraken headsets, Leviathan speakers, Chroma ARGB controller, newer mice and keyboards…) | Bundled OpenRGB | Untested |
+| Razer zone-lit models (Cobra, DeathAdder Essential, Viper 8kHz, Cynosa Lite, Tartarus Chroma, older Blades…) and Kraken 7.1 Chroma / V2 / TE / Ultimate / Kitty V2 headsets | OpenRazer data: static colour per zone; headset memory protocol | Untested |
+| Razer models OpenRazer doesn't support (Kraken V3/V4, Leviathan V2, Seiren Emote, Naga Pro V3, BlackWidow V4 Pro 75%…) | Bundled OpenRGB | Untested |
+
+Razer devices are driven from OpenRazer's data rather than OpenRGB, which
+didn't find all keyboard zones; [docs/razer.md](docs/razer.md) explains why
+and what is left to OpenRGB.
 | ASUS Aura USB motherboards (onboard LEDs + ARGB headers) | Aura USB direct mode | Tested (AULA3-6K75) |
 | NZXT Kraken X42/X52/X62/X72 | Kraken2 HID, logo + 8-LED ring | Tested (fw 6.0.2) |
 | Gravastar mice (2.4 GHz dongle) | Compx config protocol | Tested |
