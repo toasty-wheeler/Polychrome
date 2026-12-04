@@ -142,6 +142,7 @@ LED strips and more). Anything marked supported there shows up in Polychrome.
 |---|---|---|
 | Razer Huntsman Mini | Razer HID protocol, per key | Tested |
 | Other Razer keyboards / mice / mousepads | Razer HID protocol (OpenRazer data) | Untested |
+| Razer models not in OpenRazer's data (Kraken headsets, Leviathan speakers, Chroma ARGB controller, newer mice and keyboards…) | Bundled OpenRGB | Untested |
 | ASUS Aura USB motherboards (onboard LEDs + ARGB headers) | Aura USB direct mode | Tested (AULA3-6K75) |
 | NZXT Kraken X42/X52/X62/X72 | Kraken2 HID, logo + 8-LED ring | Tested (fw 6.0.2) |
 | Gravastar mice (2.4 GHz dongle) | Compx config protocol | Tested |

@@ -810,11 +810,21 @@ pub struct Found {
 /// Group HID collections by physical device. Identical models are told apart
 /// by the USB instance part of the path (`...#7&28ebafb7&0&0000#...`) of
 /// their control collection; with one device of a model the key is VID:PID.
+/// Whether Polychrome knows this Razer model (from OpenRazer's data or its
+/// own table), so it can light it properly.
+pub fn supported(pid: u16) -> bool {
+    super::razer_db::DB.iter().any(|e| e.pid == pid) || MODELS.iter().any(|m| m.pid == pid)
+}
+
+/// Razer devices to drive natively: the models Polychrome knows, plus
+/// unknown ones the bundled OpenRGB doesn't support either (tried with
+/// default settings). Unknown models OpenRGB supports are left to it.
 pub fn scan(api: &HidApi) -> Vec<Found> {
     let mut out: Vec<Found> = Vec::new();
     let mut entries: Vec<_> = api
         .device_list()
         .filter(|d| d.vendor_id() == RAZER_VID)
+        .filter(|d| supported(d.product_id()) || !super::openrgb_knows(RAZER_VID, d.product_id()))
         .collect();
     // Razer's control channel is normally a generic-desktop collection that
     // accepts feature reports (the mouse-usage one on keyboards); try it first.

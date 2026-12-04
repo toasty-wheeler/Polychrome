@@ -493,27 +493,22 @@ impl Driver for OpenRgbDevice {
     }
 }
 
-/// HID devices Polychrome drives itself; skip them when OpenRGB lists them too.
-const NATIVE: &[&str] = &[
-    "vid_1532",
-    "vid_0b05&pid_18f3",
-    "vid_0b05&pid_1867",
-    "vid_0b05&pid_1872",
-    "vid_0b05&pid_18a3",
-    "vid_0b05&pid_18a5",
-    "vid_0b05&pid_1939",
-    "vid_0b05&pid_19af",
-    "vid_0b05&pid_1aa6",
-    "vid_1e71&pid_170e",
-    "vid_3554",
-];
-
+/// Devices Polychrome drives itself; skip them when OpenRGB lists them too.
 pub fn is_native(c: &Controller) -> bool {
     if c.kind == 2 && c.location.contains("0x70") && super::fusion_gpu::ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
         return true;
     }
-    let loc = c.location.to_ascii_lowercase();
-    NATIVE.iter().any(|n| loc.contains(n)) || c.vendor.eq_ignore_ascii_case("razer")
+    usb_id(&c.location).is_some_and(|(vid, pid)| super::drives_natively(vid, pid))
+}
+
+/// The USB id in an OpenRGB HID location ("HID: \\?\hid#vid_1532&pid_0099&…").
+pub fn usb_id(location: &str) -> Option<(u16, u16)> {
+    let l = location.to_ascii_lowercase();
+    let hex = |tag: &str| {
+        let i = l.find(tag)? + tag.len();
+        u16::from_str_radix(l.get(i..i + 4)?, 16).ok()
+    };
+    Some((hex("vid_")?, hex("pid_")?))
 }
 
 pub fn make(client: &Shared, index: u32, c: &Controller) -> (DeviceDesc, Box<dyn Driver>) {
