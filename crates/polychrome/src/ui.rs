@@ -28,6 +28,8 @@ mod history;
 mod multi;
 #[path = "ui_wifi.rs"]
 pub mod wifi_ui;
+#[path = "ui_panels.rs"]
+pub mod panels_ui;
 
 const ACCENT: Color32 = Color32::from_rgb(0x44, 0xD6, 0x9A);
 const AMBER: Color32 = Color32::from_rgb(0xF2, 0xB2, 0x3E);
@@ -91,6 +93,8 @@ pub struct App {
     pub top_h: f32,
     /// Settings → Wi-Fi lights.
     pub wifi: wifi_ui::WifiUi,
+    /// Settings → Screens.
+    pub panels: panels_ui::PanelsUi,
 }
 
 fn c32(c: Rgb) -> Color32 {
@@ -870,6 +874,8 @@ impl App {
                         }
                     }
                 }
+
+                self.panels.show(ui);
 
                 self.wifi.show(ui, bundled, st.openrgb);
 

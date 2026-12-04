@@ -10,6 +10,7 @@ pub mod gravastar;
 pub mod hmhub;
 pub mod kraken;
 pub mod openrgb;
+pub mod panel;
 pub mod razer;
 pub mod razer_db;
 pub mod skydimo;

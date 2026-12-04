@@ -12,6 +12,7 @@ mod inputs;
 mod layout;
 mod logbuf;
 mod openrgb_host;
+mod panels;
 mod procs;
 mod prof;
 mod readings;
@@ -86,6 +87,9 @@ fn main() -> eframe::Result {
     let start_hidden = args.iter().any(|a| a == "--tray");
     let selftest = std::env::var_os("POLYCHROME_SELFTEST").map(std::path::PathBuf::from);
     let demo = selftest.is_some() || std::env::var_os("POLYCHROME_DEMO").is_some();
+    if !demo {
+        panels::start();
+    }
     if selftest.is_some() {
         unsafe { windows_sys::Win32::System::Diagnostics::Debug::SetErrorMode(0x8003) };
     }
@@ -275,9 +279,11 @@ fn main() -> eframe::Result {
                 screens: ui::screens_ui::ScreenUi::new(demo),
                 top_h: 60.0,
                 wifi: Default::default(),
+                panels: Default::default(),
             }))
         }),
     );
+    panels::stop_all();
     openrgb_host::stop();
     sensors::stop();
     r

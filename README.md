@@ -146,9 +146,23 @@ LED strips and more). Anything marked supported there shows up in Polychrome.
 | GIGABYTE AORUS LCD Edge View (graphics card screen) | NVIDIA I2C, address 0x61 | Tested (RTX 3070 Ti Master, F2.0) |
 | HM Hub Pro (USB hub with a screen, C019:0401) | CDC serial | Tested (fw 1.3.7) |
 | Skydimo ambilight strips, light bars and LED strips | Adalight-style serial (CH340) or HID | Untested (written from Skydimo's controller plugins) |
+| Logitech G19 / G19s keyboard screen (C229) | 320×240 frames over USB; needs WinUSB on the keyboard's "Interface 0" (Zadig, once) | Untested (protocol from G19USB) |
+| Lian Li Galahad II LCD / Vision, HydroShift LCD, Uni Fan TL LCD | HID, JPEG frames | Untested (protocol from lian-li-linux) |
+| Lian Li Universal Screen 8.8" | USB, JPEG frames; switched out of monitor mode only when you turn it on | Untested (protocol from lian-li-linux) |
+| Turzx / Turing smart screens and UsbMonitor 3.5", 5", 7" (revision A, 1A86:5722) | USB serial | Untested (protocol from turing-smart-screen-python) |
+| Thermalright Vision coolers and screens (87AD:70DB) | USB, JPEG or 16-bit frames; the screen reports its size | Untested (protocol from thermalright-lcd-control) |
+| NZXT Kraken Z, Kraken 2023 / Elite, 2024 Elite / Plus screens | Pictures and GIFs stored in the cooler (no live stream), or its own liquid screen | Untested (protocol from liquidctl) |
+| Corsair Elite Capellix LCD and LCD caps, Nautilus LCD cap, iCUE LINK LCD, XC7 / XD5 / XD6 Elite LCD | HID, JPEG frames | Untested (protocol from OpenLinkHub) |
 | Wi-Fi lights: Govee, Philips Hue, Nanoleaf, WLED, Yeelight, WiZ, LIFX, Kasa, Elgato | Settings → Wi-Fi lights scans the network and pairs them, then the bundled OpenRGB drives them | Untested on real lights (pairing and set-up tested against simulated devices) |
 | RAM, other graphics cards, and anything else OpenRGB knows ([list](https://openrgb.org/devices_1.1.html)) | Bundled OpenRGB (SDK server) | Tested |
 | Motherboard fans and temperatures | LibreHardwareMonitor (helper process) | Tested |
+
+Screens (Settings → Screens) show live readings (a clock and the sensors you
+pick, over a dimmed picture if you like), a picture or GIF, or the device's
+own screen, with a live preview. Close the maker's app first (iCUE, NZXT CAM,
+L-Connect, TRCC): only one program can drive a screen. Kraken screens keep
+each picture in the cooler's memory, so they get pictures and GIFs uploaded
+once per change rather than a stream of frames.
 
 Polychrome never writes to the Aura controller's flash and never sends pump
 or fan commands to USB coolers or fan hubs; it changes motherboard fan speeds
