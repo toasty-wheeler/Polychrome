@@ -130,36 +130,70 @@ pub fn devices() -> Vec<(DeviceDesc, Box<dyn Driver>)> {
     out
 }
 
-/// Devices the Chroma emulator can add, as (id, switch label). The first
-/// seven are the Chroma SDK's device types; the rest are other kinds of
-/// lighting Polychrome drives.
-pub const EMULATED: &[(&str, &str)] = &[
-    ("keyboard", "Keyboard"),
-    ("blade", "Blade laptop"),
-    ("mouse", "Mouse"),
-    ("mousemat", "Mousemat"),
-    ("headset", "Headset"),
-    ("keypad", "Keypad"),
-    ("chromalink", "Chroma Link"),
-    ("motherboard", "Motherboard"),
-    ("ram", "RAM"),
-    ("gpu", "Graphics card"),
-    ("pump", "AIO pump"),
-    ("ambilight", "Ambilight strip"),
+/// Which list a virtual device is in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    /// The Chroma SDK's device types, as games address them.
+    Peripherals,
+    /// Hardware Polychrome drives, by category.
+    Hardware,
+}
+
+/// A device Virtual device testing can add.
+pub struct Virtual {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub group: Group,
+    /// Category in the Hardware list ("" for peripherals).
+    pub category: &'static str,
+}
+
+const fn v(id: &'static str, label: &'static str, group: Group, category: &'static str) -> Virtual {
+    Virtual { id, label, group, category }
+}
+
+/// Every virtual device, in list order. Hardware categories appear in the
+/// order of their first entry.
+pub const VIRTUAL: &[Virtual] = &[
+    v("keyboard", "Keyboard", Group::Peripherals, ""),
+    v("blade", "Blade laptop", Group::Peripherals, ""),
+    v("mouse", "Mouse", Group::Peripherals, ""),
+    v("mousemat", "Mousemat", Group::Peripherals, ""),
+    v("headset", "Headset", Group::Peripherals, ""),
+    v("keypad", "Keypad", Group::Peripherals, ""),
+    v("chromalink", "Chroma Link", Group::Peripherals, ""),
+    v("ambilight", "Ambilight strip", Group::Hardware, "LED"),
+    v("ledstrip", "ARGB LED strip", Group::Hardware, "LED"),
+    v("fanring", "RGB fan", Group::Hardware, "LED"),
+    v("huntsman", "Razer Huntsman Mini", Group::Hardware, "Keyboard"),
+    v("gravastar", "Gravastar mouse", Group::Hardware, "Mouse"),
+    v("motherboard", "Motherboard", Group::Hardware, "Motherboard"),
+    v("ram", "RAM", Group::Hardware, "RAM"),
+    v("gpu", "Graphics card", Group::Hardware, "Graphics card"),
+    v("pump", "AIO pump", Group::Hardware, "Cooler"),
 ];
 
-/// Number of entries in [`EMULATED`] that are Chroma SDK device types.
-pub const EMULATED_CHROMA: usize = 7;
+/// Hardware categories, in list order.
+pub fn categories() -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = Vec::new();
+    for d in VIRTUAL.iter().filter(|d| d.group == Group::Hardware) {
+        if !out.contains(&d.category) {
+            out.push(d.category);
+        }
+    }
+    out
+}
 
 fn chroma_led(name: impl Into<String>, idx: usize, x: f32, y: f32, shape: super::Shape) -> Led {
     Led { chroma: Some(idx), shape, ..Led::at(name, x, y) }
 }
 
-/// One emulated device. Its key is `emu:<id>`; nothing reaches hardware, the
+/// One virtual device. Its key is `emu:<id>`; nothing reaches hardware, the
 /// device only shows what games and effects send to it.
 pub fn emulated(id: &str) -> Option<(DeviceDesc, Box<dyn Driver>)> {
     use super::Shape;
-    let label = EMULATED.iter().find(|(i, _)| *i == id)?.1;
+    let entry = VIRTUAL.iter().find(|d| d.id == id)?;
+    let label = entry.label;
     let (kind, vendor, leds): (ChromaKind, &str, Vec<Led>) = match id {
         "keyboard" => {
             let m = razer::model_for(0x024E);
@@ -261,20 +295,40 @@ pub fn emulated(id: &str) -> Option<(DeviceDesc, Box<dyn Driver>)> {
             (ChromaKind::ChromaLink, "Generic", v)
         }
         "ambilight" => (ChromaKind::ChromaLink, "Skydimo", super::skydimo::leds(&super::skydimo::preview_layout())),
+        "ledstrip" => {
+            let v = (0..30)
+                .map(|i| Led { w: 0.5, ..Led::at(format!("LED {}", i + 1), i as f32 * 0.7, 0.0) })
+                .map(|l| Led { shape: Shape::Dot, ..l })
+                .collect();
+            (ChromaKind::ChromaLink, "Generic", v)
+        }
+        "fanring" => (ChromaKind::ChromaLink, "Generic", ring("Fan", 12, 0.0, 0.0, 2.0)),
+        "huntsman" => {
+            let m = razer::model_for(0x0257);
+            (ChromaKind::Keyboard, "Razer", razer::leds_for(&m).into_iter().map(|l| l.0).collect())
+        }
+        "gravastar" => {
+            let mut l = Led::at("Mouse", 0.0, 0.0);
+            l.w = 2.0;
+            (ChromaKind::Mouse, "Gravastar", vec![l])
+        }
         _ => return None,
     };
     let desc = DeviceDesc {
         hw_modes: Vec::new(),
         argb_headers: if id == "motherboard" { 3 } else { 0 },
         key: format!("emu:{id}"),
-        name: format!("Emulated {}", label.to_lowercase()),
+        name: match entry.group {
+            Group::Peripherals => format!("Virtual {}", label.to_lowercase()),
+            Group::Hardware => format!("Virtual {label}"),
+        },
         vendor: vendor.into(),
-        backend: "Emulator",
+        backend: "Virtual",
         kind,
         leds,
         firmware: None,
         serial: None,
-        notes: vec!["Emulated device from the Chroma emulator: it shows what games and effects would send to a real one. Nothing reaches hardware.".into()],
+        notes: vec!["Virtual device from Virtual device testing: it shows what games and effects would send to a real one. Nothing reaches hardware.".into()],
     };
     let driver: Box<dyn Driver> = match id {
         "motherboard" => Box::new(DemoAura),
@@ -289,8 +343,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_emulated_device_builds() {
-        for (id, _) in EMULATED {
+    fn every_virtual_device_builds() {
+        for id in VIRTUAL.iter().map(|d| d.id) {
             let (d, _) = emulated(id).unwrap_or_else(|| panic!("{id} did not build"));
             assert!(!d.leds.is_empty(), "{id} has no LEDs");
             let n = d.kind.len();
@@ -301,6 +355,16 @@ mod tests {
             }
         }
         assert!(emulated("nope").is_none());
+    }
+
+    #[test]
+    fn hardware_categories_in_order() {
+        assert_eq!(
+            categories(),
+            ["LED", "Keyboard", "Mouse", "Motherboard", "RAM", "Graphics card", "Cooler"]
+        );
+        let ids: std::collections::HashSet<_> = VIRTUAL.iter().map(|d| d.id).collect();
+        assert_eq!(ids.len(), VIRTUAL.len(), "ids are unique");
     }
 }
 

@@ -231,79 +231,94 @@ impl eframe::App for App {
             Tab::Settings => self.settings_tab(ctx, &snap),
             Tab::Log => self.log_tab(ctx),
         }
-        self.emulator_window(ctx);
         self.track_history(ctx, false);
         ctx.request_repaint_after(Duration::from_millis(33));
     }
 }
 
 impl App {
-    /// The Chroma emulator: a small floating window of switches, one per
-    /// device type. Each switch adds an emulated device to the device grid.
-    fn emulator_window(&mut self, ctx: &egui::Context) {
-        let (open, mut on) = {
+    /// Virtual device testing: switches that add virtual devices to the
+    /// grid, in two lists (the Chroma SDK's peripheral types, and hardware by
+    /// category). Shown in the Devices side panel; `Settings::emulator` keeps
+    /// it expanded.
+    fn virtual_devices(&mut self, ui: &mut egui::Ui) {
+        use crate::devices::demo::{categories, Group, VIRTUAL};
+        let (mut open, mut on) = {
             let s = self.settings.lock().unwrap();
             (s.emulator, s.emulated.clone())
         };
-        if !open {
-            return;
+        let (was_open, before) = (open, on.clone());
+        ui.add_space(10.0);
+        let head = ui.add(
+            egui::Button::new(
+                RichText::new(format!("{}  Virtual device testing", if open { "▾" } else { "▸" }))
+                    .strong()
+                    .color(Color32::WHITE),
+            )
+            .frame(false),
+        );
+        if head.clicked() {
+            open = !open;
         }
-        let before = on.clone();
-        let mut close = false;
-        let screen = ctx.screen_rect();
-        egui::Area::new(egui::Id::new("chroma-emulator"))
-            .order(egui::Order::Foreground)
-            .movable(true)
-            .default_pos(egui::pos2(screen.left() + screen.width() * 0.42, screen.top() + 90.0))
-            .show(ctx, |ui| {
-                glass::frame(ui, glass::Glass::panel(14.0), 14, |ui| {
-                    ui.set_width(220.0);
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("Chroma emulator").strong().color(Color32::WHITE));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.add(egui::Button::new(RichText::new("×").size(15.0).color(MUTED)).frame(false)).on_hover_text("Close (the switches are kept)").clicked() {
-                                close = true;
+        if !open {
+            if !on.is_empty() {
+                ui.label(RichText::new(format!("{} virtual device(s) on the grid.", on.len())).color(MUTED).size(12.0));
+            }
+        } else {
+            ui.label(RichText::new("Add devices you don't own to the grid, to test games and effects on them. They get the same lighting a real one would; nothing is sent to hardware.").color(MUTED).size(12.0));
+            let row = |ui: &mut egui::Ui, id: &str, label: &str, on: &mut Vec<String>| {
+                ui.horizontal(|ui| {
+                    let mut b = on.iter().any(|o| o == id);
+                    ui.label(RichText::new(label).size(12.5).color(Color32::from_gray(225)));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if toggle(ui, &mut b).changed() {
+                            on.retain(|o| o != id);
+                            if b {
+                                on.push(id.to_string());
                             }
-                        });
-                    });
-                    ui.add_space(4.0);
-                    let list = crate::devices::demo::EMULATED;
-                    for (i, (id, label)) in list.iter().enumerate() {
-                        if i == crate::devices::demo::EMULATED_CHROMA {
-                            ui.add_space(4.0);
-                            ui.label(RichText::new("Other lighting").color(MUTED).size(11.5));
-                        }
-                        ui.horizontal(|ui| {
-                            let mut b = on.iter().any(|o| o == id);
-                            ui.label(RichText::new(label.to_uppercase()).size(12.0).color(Color32::from_gray(225)));
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if toggle(ui, &mut b).changed() {
-                                    on.retain(|o| o != id);
-                                    if b {
-                                        on.push(id.to_string());
-                                    }
-                                }
-                            });
-                        });
-                    }
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        if ui.small_button("All on").clicked() {
-                            on = list.iter().map(|(id, _)| id.to_string()).collect();
-                        }
-                        if ui.small_button("All off").clicked() {
-                            on.clear();
                         }
                     });
-                    ui.label(RichText::new("Emulated devices get the same game and effect lighting a real one would. Nothing is sent to hardware.").color(MUTED).size(11.5));
                 });
-            });
-        if on != before || close {
+            };
+            let group_head = |ui: &mut egui::Ui, title: &str, group: Group, on: &mut Vec<String>| {
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(title).strong().color(Color32::from_gray(235)));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let ids: Vec<&str> = VIRTUAL.iter().filter(|d| d.group == group).map(|d| d.id).collect();
+                        if ui.small_button("All off").clicked() {
+                            on.retain(|o| !ids.contains(&o.as_str()));
+                        }
+                        if ui.small_button("All on").clicked() {
+                            for id in &ids {
+                                if !on.iter().any(|o| o == id) {
+                                    on.push(id.to_string());
+                                }
+                            }
+                        }
+                    });
+                });
+            };
+
+            group_head(ui, "Generic peripherals emulation", Group::Peripherals, &mut on);
+            ui.label(RichText::new("The device types Razer Chroma games light.").color(MUTED).size(11.5));
+            for d in VIRTUAL.iter().filter(|d| d.group == Group::Peripherals) {
+                row(ui, d.id, d.label, &mut on);
+            }
+
+            group_head(ui, "Hardware", Group::Hardware, &mut on);
+            for cat in categories() {
+                ui.add_space(2.0);
+                ui.label(RichText::new(cat.to_uppercase()).color(MUTED).size(11.0));
+                for d in VIRTUAL.iter().filter(|d| d.group == Group::Hardware && d.category == cat) {
+                    row(ui, d.id, d.label, &mut on);
+                }
+            }
+        }
+        if on != before || open != was_open {
             let mut s = self.settings.lock().unwrap();
             s.emulated = on;
-            if close {
-                s.emulator = false;
-            }
+            s.emulator = open;
             drop(s);
             self.mark_dirty();
         }
@@ -741,7 +756,7 @@ impl App {
                 ui.set_max_width(820.0);
                 ui.label(RichText::new("Settings").size(22.0).strong().color(Color32::WHITE));
                 let mut st = self.settings.lock().unwrap().clone();
-                let before = format!("{:?}{:?}{:?}{:?}{:?}{:?}", st.animated_backdrop, st.close_to_tray, st.openrgb, st.openrgb_port, st.master_brightness, st.emulator);
+                let before = format!("{:?}{:?}{:?}{:?}{:?}", st.animated_backdrop, st.close_to_tray, st.openrgb, st.openrgb_port, st.master_brightness);
 
                 section(ui, "General", |ui| {
                     ui.checkbox(&mut st.close_to_tray, "Closing the window keeps Polychrome running in the tray");
@@ -761,17 +776,6 @@ impl App {
                             st.master_brightness = pct / 100.0;
                         }
                     });
-                });
-
-                section(ui, "Chroma emulator", |ui| {
-                    ui.label("Test lighting on devices you don't own. The emulator window has a switch for each device type; devices you switch on show up in the device grid and get the same game and effect lighting a real one would.");
-                    ui.horizontal(|ui| {
-                        toggle(ui, &mut st.emulator);
-                        ui.label("Show the Chroma emulator window");
-                    });
-                    if !st.emulated.is_empty() {
-                        ui.label(RichText::new(format!("{} emulated device(s) on. Closing the window keeps them; switch them off in it to remove them.", st.emulated.len())).color(MUTED).size(12.5));
-                    }
                 });
 
                 section(ui, "Fans", |ui| {
@@ -887,11 +891,10 @@ impl App {
                     }
                 });
 
-                if format!("{:?}{:?}{:?}{:?}{:?}{:?}", st.animated_backdrop, st.close_to_tray, st.openrgb, st.openrgb_port, st.master_brightness, st.emulator) != before {
+                if format!("{:?}{:?}{:?}{:?}{:?}", st.animated_backdrop, st.close_to_tray, st.openrgb, st.openrgb_port, st.master_brightness) != before {
                     let mut g = self.settings.lock().unwrap();
                     g.close_to_tray = st.close_to_tray;
                     g.animated_backdrop = st.animated_backdrop;
-                    g.emulator = st.emulator;
                     g.openrgb = st.openrgb;
                     g.openrgb_port = st.openrgb_port;
                     g.master_brightness = st.master_brightness;
@@ -1350,7 +1353,7 @@ impl App {
                 self.canvas.sel.clear();
                 let mut s = self.settings.lock().unwrap();
                 s.emulator = true;
-                s.emulated = crate::devices::demo::EMULATED.iter().map(|(id, _)| id.to_string()).collect();
+                s.emulated = crate::devices::demo::VIRTUAL.iter().map(|d| d.id.to_string()).collect();
             }
             "press" => {
                 crate::inputs::keys::inject((3, 3));

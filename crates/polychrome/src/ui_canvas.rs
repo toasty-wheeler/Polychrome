@@ -412,6 +412,7 @@ impl App {
                     );
                 });
         }
+        self.virtual_devices(ui);
     }
 
     /// A device card that gained a temperature grid grows downwards; move the

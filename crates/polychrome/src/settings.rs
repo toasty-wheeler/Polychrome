@@ -454,9 +454,9 @@ pub struct Settings {
     pub master_brightness: f32,
     /// Colour lists the user saved, by name.
     pub saved_spectra: Vec<(String, Vec<Color>)>,
-    /// The Chroma emulator window is open.
+    /// The Virtual device testing list is expanded (Devices side panel).
     pub emulator: bool,
-    /// Emulated devices switched on in it (ids from `devices::demo::EMULATED`).
+    /// Virtual devices switched on (ids from `devices::demo::VIRTUAL`).
     pub emulated: Vec<String>,
     /// Fan curves and links.
     pub fans: crate::fans::FanSettings,

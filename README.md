@@ -79,8 +79,11 @@ it onto every device you allow, keyboard layouts included.
 
 The app that changed its lighting most recently wins, as with Razer's
 software. Per device you choose whether games control it, mirror the game's
-keyboard lighting onto it, or never touch it. A built-in **Chroma emulator**
-adds virtual devices you don't own, to test what games send.
+keyboard lighting onto it, or never touch it. **Virtual device testing** (at the
+bottom of the Devices panel) adds devices you don't own to the grid, to test
+what games and effects send: the Chroma peripheral types (keyboard, mouse,
+mousemat, headset, keypad, Chroma Link, Blade laptop) and hardware by category
+(LED strips and fans, keyboard, mouse, motherboard, RAM, graphics card, cooler).
 
 ### Fans and temperatures
 
@@ -102,8 +105,8 @@ Skydimo monitor strips, light bars and LED strips are found automatically
 strip set the shape (one strip, sides, or a 3- or 4-sided frame) and the LED
 count of each run. *Ambient* then follows what's on the screen: the whole
 picture, its average colour, or each LED taking the screen edge nearest to
-it. Every other effect works on the strip too. The Chroma emulator (Settings) has
-an emulated strip for trying it out without one.
+it. Every other effect works on the strip too. Virtual device testing (Devices
+panel) has a virtual strip for trying it out without one.
 
 ![An ambilight strip around a monitor](docs/screenshots/ambilight.png)
 
@@ -122,8 +125,8 @@ Screens show up on the grid as a live preview of what they display.
 
 ### Settings
 
-Close to tray, start with Windows, master brightness, the Chroma emulator, fan
-and sensor access, and the bundled OpenRGB.
+Close to tray, start with Windows, master brightness, fan and sensor access,
+screens, Wi-Fi lights, and the bundled OpenRGB.
 
 ![Settings](docs/screenshots/settings.png)
 
