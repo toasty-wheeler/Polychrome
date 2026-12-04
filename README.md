@@ -162,6 +162,7 @@ and what is left to OpenRGB.
 | Thermalright Vision coolers and screens (87AD:70DB) | USB, JPEG or 16-bit frames; the screen reports its size | Untested (protocol from thermalright-lcd-control) |
 | NZXT Kraken Z, Kraken 2023 / Elite, 2024 Elite / Plus screens | Pictures and GIFs stored in the cooler (no live stream), or its own liquid screen | Untested (protocol from liquidctl) |
 | Corsair Elite Capellix LCD and LCD caps, Nautilus LCD cap, iCUE LINK LCD, XC7 / XD5 / XD6 Elite LCD | HID, JPEG frames | Untested (protocol from OpenLinkHub) |
+| DeepCool Digital number displays: AK400/500/500S/620 Digital (and SE), AK Digital Pro, AK G2 / AK700 Digital NYX, AG400/620, LS520/720 SE, LD240/360, LQ240/360, Assassin IV VC Vision, Morpheus; CH170 / CH270 / CH360 / CH560 / CH690 / CH510 Mesh Digital cases | HID: CPU / GPU temperature, usage, power, clock or fan speed, °C or °F | Untested (protocol from deepcool-digital-linux) |
 | Wi-Fi lights: Govee, Philips Hue, Nanoleaf, WLED, Yeelight, WiZ, LIFX, Kasa, Elgato | Settings → Wi-Fi lights scans the network and pairs them, then the bundled OpenRGB drives them | Untested on real lights (pairing and set-up tested against simulated devices) |
 | RAM, other graphics cards, and anything else OpenRGB knows ([list](https://openrgb.org/devices_1.1.html)) | Bundled OpenRGB (SDK server) | Tested |
 | Motherboard fans and temperatures | LibreHardwareMonitor (helper process) | Tested |

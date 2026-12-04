@@ -17,7 +17,7 @@ impl PanelsUi {
     pub fn show(&mut self, ui: &mut egui::Ui) {
         let views = panels::views();
         section(ui, "Screens", |ui| {
-            ui.label("Logitech G19, Lian Li (Galahad II LCD, HydroShift II LCD, Uni Fan TL LCD, Universal Screen, Lancool 207 Digital), Turzx, Thermalright Vision, NZXT Kraken Z/Elite and Corsair LCD screens. Each can show live readings, a picture or GIF, or its own screen.");
+            ui.label("Logitech G19, Lian Li (Galahad II LCD, HydroShift II LCD, Uni Fan TL LCD, Universal Screen, Lancool 207 Digital), Turzx, Thermalright Vision, NZXT Kraken Z/Elite and Corsair LCD screens: each can show live readings, a picture or GIF, or its own screen. DeepCool Digital coolers and cases show CPU and GPU numbers.");
             if views.is_empty() {
                 ui.label(RichText::new("No supported screen is plugged in.").color(MUTED));
                 return;
@@ -54,10 +54,42 @@ impl PanelsUi {
                 ui.label(RichText::new(&v.status).color(if v.ok { MUTED } else { AMBER }).size(12.5));
             });
         }
-        if !v.note.is_empty() && (!v.ok || !on || v.size.is_none()) {
+        if !v.note.is_empty() && (!v.ok || !on || (v.size.is_none() && v.readouts.is_empty())) {
             ui.label(RichText::new(v.note).color(MUTED).size(12.0));
         }
         if !on {
+            if c != before {
+                panels::set_cfg(&v.key, c);
+            }
+            return;
+        }
+
+        if !v.readouts.is_empty() {
+            // A number display: what it shows, and how.
+            ui.horizontal(|ui| {
+                ui.label("Show");
+                let current = if c.readout_cycle {
+                    "Each in turn (5 s)".to_string()
+                } else {
+                    c.readout.filter(|r| v.readouts.contains(r)).unwrap_or(v.readouts[0]).label().to_string()
+                };
+                egui::ComboBox::from_id_salt(format!("readout-{}", v.key))
+                    .selected_text(current)
+                    .show_ui(ui, |ui| {
+                        for r in &v.readouts {
+                            if ui.selectable_label(!c.readout_cycle && c.readout == Some(*r), r.label()).clicked() {
+                                c.readout = Some(*r);
+                                c.readout_cycle = false;
+                            }
+                        }
+                        if v.readouts.len() > 1 && ui.selectable_label(c.readout_cycle, "Each in turn (5 s)").clicked() {
+                            c.readout_cycle = true;
+                        }
+                    });
+                ui.checkbox(&mut c.fahrenheit, "°F");
+                ui.checkbox(&mut c.alarm, "Warn at 90 °C");
+            });
+            ui.label(RichText::new("Readings come from Polychrome's sensor helper (CPU and graphics card temperature, usage, power and clock).").color(MUTED).size(12.0));
             if c != before {
                 panels::set_cfg(&v.key, c);
             }

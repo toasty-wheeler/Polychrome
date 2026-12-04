@@ -2,7 +2,8 @@
 //! Lian Li Galahad II LCD / Uni Fan TL LCD / Universal Screen 8.8", Turzx
 //! (Turing) smart screens, Thermalright "Vision" coolers, NZXT Kraken Z and
 //! Elite LCDs and Corsair's LCDs (Capellix, LCD caps, XC7, XD5/XD6, iCUE LINK,
-//! Nautilus).
+//! Nautilus), plus DeepCool's "Digital" number displays (readouts rather than
+//! pictures).
 //!
 //! Each driver turns an RGBA frame into whatever its screen wants (JPEG or
 //! 16-bit pixels) and sends it; [`crate::panels`] decides what to show (a
@@ -15,6 +16,7 @@
 //! no code taken).
 
 pub mod corsair;
+pub mod deepcool;
 pub mod g19;
 pub mod kraken;
 pub mod lianli;
@@ -61,6 +63,57 @@ pub trait Panel: Send {
     fn store_gif(&mut self, _frames: &[RgbaImage], _delay_ms: u16) -> Result<(), String> {
         Err("This screen can't store animations.".into())
     }
+    /// Number displays (DeepCool digital coolers and cases): what they can
+    /// show. Empty for picture screens.
+    fn readouts(&self) -> &'static [Readout] {
+        &[]
+    }
+    /// Show `what` on a number display.
+    fn show_readout(&mut self, _what: Readout, _stats: &crate::sensors::PcStats, _opts: ReadoutOpts) -> Result<(), String> {
+        Err("This screen shows pictures, not numbers.".into())
+    }
+}
+
+/// What a number display shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Readout {
+    CpuTemp,
+    CpuUsage,
+    CpuPower,
+    /// CPU and GPU temperatures side by side.
+    Temps,
+    /// CPU and GPU usage side by side.
+    Usages,
+    /// Everything the display shows about the CPU (temperature, usage,
+    /// power, clock…).
+    Cpu,
+    /// As Cpu, with the CPU fan speed in place of the clock.
+    CpuFan,
+    /// Everything the display shows about the graphics card.
+    Gpu,
+}
+
+impl Readout {
+    pub fn label(self) -> &'static str {
+        match self {
+            Readout::CpuTemp => "CPU temperature",
+            Readout::CpuUsage => "CPU usage",
+            Readout::CpuPower => "CPU power",
+            Readout::Temps => "CPU and GPU temperatures",
+            Readout::Usages => "CPU and GPU usage",
+            Readout::Cpu => "CPU",
+            Readout::CpuFan => "CPU with fan speed",
+            Readout::Gpu => "Graphics card",
+        }
+    }
+}
+
+/// How a number display shows its readings.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ReadoutOpts {
+    pub fahrenheit: bool,
+    /// Flash the display's warning when the CPU reaches 90 °C.
+    pub alarm: bool,
 }
 
 pub type Opener = Arc<dyn Fn() -> Result<Box<dyn Panel>, String> + Send + Sync>;
@@ -121,6 +174,7 @@ pub fn scan(api: &mut HidApi) -> Vec<Candidate> {
     out.extend(turzx::scan(&ctx));
     out.extend(kraken::scan(&ctx));
     out.extend(corsair::scan(&ctx));
+    out.extend(deepcool::scan(&ctx));
     out
 }
 

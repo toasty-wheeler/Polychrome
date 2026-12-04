@@ -7,7 +7,7 @@
 //! screen. Screens that store pictures in the device (NZXT Kraken) get a
 //! picture or GIF uploaded once per change, never a stream.
 
-use crate::devices::panel::{self, render, Candidate, Panel};
+use crate::devices::panel::{self, render, Candidate, Panel, Readout, ReadoutOpts};
 use crate::readings::Unit;
 use crate::screens::{decode_to, Fit, Media};
 use image::RgbaImage;
@@ -46,6 +46,13 @@ pub struct PanelCfg {
     /// Draw the readings over the (dimmed) picture.
     pub picture_behind: bool,
     pub brightness: u8,
+    /// Number displays: what to show (None: the display's first choice).
+    pub readout: Option<Readout>,
+    /// Number displays: go through everything they can show, 5 s each.
+    pub readout_cycle: bool,
+    pub fahrenheit: bool,
+    /// Number displays: flash their warning when the CPU reaches 90 °C.
+    pub alarm: bool,
 }
 
 impl Default for PanelCfg {
@@ -58,6 +65,10 @@ impl Default for PanelCfg {
             readings: Vec::new(),
             picture_behind: true,
             brightness: 80,
+            readout: None,
+            readout_cycle: false,
+            fahrenheit: false,
+            alarm: false,
         }
     }
 }
@@ -78,6 +89,8 @@ pub struct View {
     pub preview: Option<Arc<RgbaImage>>,
     /// Bumped with every new preview.
     pub preview_n: u64,
+    /// Number displays: what they can show (empty for picture screens).
+    pub readouts: Vec<Readout>,
 }
 
 #[derive(Default)]
@@ -187,6 +200,7 @@ fn manager(sh: Arc<Mutex<Shared>>) {
                     ok: true,
                     preview: None,
                     preview_n: 0,
+                    readouts: Vec::new(),
                 });
                 v.connected = true;
                 v.name = c.name.clone();
@@ -290,13 +304,24 @@ fn worker(c: Candidate, sh: Arc<Mutex<Shared>>, stop: Arc<AtomicBool>) {
     let size = p.size();
     let streams = p.streams();
     let has_builtin = p.has_builtin();
+    let readouts = p.readouts().to_vec();
     set_view(&sh, &c.key, |v| {
-        v.size = Some(size);
+        v.size = if readouts.is_empty() { Some(size) } else { None };
         v.streams = streams;
         v.has_builtin = has_builtin;
+        v.readouts = readouts.clone();
     });
     log::info!("{} ({}x{}) connected", c.name, size.0, size.1);
     status(&sh, &c.key, "Connected", true);
+    if !readouts.is_empty() {
+        let failed = readout_loop(&c, &sh, &stop, p.as_mut(), &readouts);
+        if !failed {
+            p.release();
+            status(&sh, &c.key, "Off", true);
+        }
+        finish(&sh, failed);
+        return;
+    }
 
     let min_gap = Duration::from_secs_f32(1.0 / p.max_fps().max(0.2));
     let mut brightness: Option<u8> = None;
@@ -424,6 +449,34 @@ fn worker(c: Candidate, sh: Arc<Mutex<Shared>>, stop: Arc<AtomicBool>) {
     }
     log::info!("{} released", c.name);
     finish(&sh, failed);
+}
+
+/// Number displays: send the chosen readings every second. Returns whether
+/// the display failed (so it is retried later).
+fn readout_loop(c: &Candidate, sh: &Mutex<Shared>, stop: &AtomicBool, p: &mut dyn Panel, list: &[Readout]) -> bool {
+    let t0 = Instant::now();
+    loop {
+        if stop.load(Ordering::SeqCst) {
+            return false;
+        }
+        let cfg = sh.lock().unwrap().cfg.get(&c.key).cloned().unwrap_or_default();
+        if !cfg.on.unwrap_or(c.default_on) {
+            return false;
+        }
+        let what = if cfg.readout_cycle {
+            list[(t0.elapsed().as_secs() / 5) as usize % list.len()]
+        } else {
+            cfg.readout.filter(|r| list.contains(r)).unwrap_or(list[0])
+        };
+        let opts = ReadoutOpts { fahrenheit: cfg.fahrenheit, alarm: cfg.alarm };
+        if let Err(e) = p.show_readout(what, &crate::sensors::pc_stats(), opts) {
+            log::warn!("{}: {e}", c.name);
+            status(sh, &c.key, e, false);
+            return true;
+        }
+        status(sh, &c.key, format!("Showing {}", what.label().to_lowercase()), true);
+        std::thread::sleep(Duration::from_secs(1));
+    }
 }
 
 fn publish_preview(sh: &Mutex<Shared>, key: &str, f: &RgbaImage, n: &mut u64) {
