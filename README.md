@@ -157,7 +157,7 @@ and what is left to OpenRGB.
 | Skydimo ambilight strips, light bars and LED strips | Adalight-style serial (CH340) or HID | Untested (written from Skydimo's controller plugins) |
 | Logitech G19 / G19s keyboard screen (C229) | 320×240 frames over USB; needs WinUSB on the keyboard's "Interface 0" (Zadig, once) | Untested (protocol from G19USB) |
 | Lian Li Galahad II LCD / Vision, HydroShift LCD, Uni Fan TL LCD | HID, JPEG frames | Untested (protocol from lian-li-linux) |
-| Lian Li Universal Screen 8.8" | USB, JPEG frames; switched out of monitor mode only when you turn it on | Untested (protocol from lian-li-linux) |
+| Lian Li Universal Screen 8.8", Lancool 207 Digital (case screen), HydroShift II LCD Circle / Square (cooler screens) | USB, JPEG frames; switched out of monitor mode only when you turn it on. HydroShift II pump and fans are left to the cooler | Untested (protocol from lian-li-linux) |
 | Turzx / Turing smart screens and UsbMonitor 3.5", 5", 7" (revision A, 1A86:5722) | USB serial | Untested (protocol from turing-smart-screen-python) |
 | Thermalright Vision coolers and screens (87AD:70DB) | USB, JPEG or 16-bit frames; the screen reports its size | Untested (protocol from thermalright-lcd-control) |
 | NZXT Kraken Z, Kraken 2023 / Elite, 2024 Elite / Plus screens | Pictures and GIFs stored in the cooler (no live stream), or its own liquid screen | Untested (protocol from liquidctl) |

@@ -4,9 +4,11 @@
 //!   7398–739A): HID, 480×480 JPEG in 1024-byte reports.
 //! - Uni Fan TL LCD (04FC:7393), one HID device per fan: 400×400 JPEG in
 //!   512-byte reports.
-//! - Universal Screen 8.8" (1CBE:A088): bulk USB, 480×1920 JPEG behind a
-//!   DES-encrypted 512-byte header. In "desktop mode" the same screen shows
-//!   up as a monitor (1A86:ACE1 / AD21) and needs switching first.
+//! - Universal Screen 8.8" (1CBE:A088), Lancool 207 Digital case (A065) and
+//!   HydroShift II LCD Circle / Square coolers (A021 / A034): bulk USB, JPEG
+//!   frames behind a DES-encrypted 512-byte header. In "desktop mode" these
+//!   show up as monitors (1A86:ACE1 / AD21, ACD1 / AD11, AD20, AD22) and need
+//!   switching first.
 
 use super::usb::BulkLink;
 use super::{jpeg_max, open_hid_accepting, Candidate, Panel, ScanCtx};
@@ -19,9 +21,47 @@ const AIO_PIDS: [u16; 5] = [0x7391, 0x7395, 0x7398, 0x7399, 0x739A];
 const TL_VID: u16 = 0x04FC;
 const TL_PID: u16 = 0x7393;
 const US_VID: u16 = 0x1CBE;
-const US_PID: u16 = 0xA088;
 const DESKTOP_VID: u16 = 0x1A86;
-const US_DESKTOP_PIDS: [u16; 2] = [0xACE1, 0xAD21];
+
+/// How a bulk-USB screen is set up (lian-li-linux's slv3 / base / h2 variants).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Init {
+    /// Universal Screen: stop playback, version, frame rate, clock, clear layers.
+    Universal,
+    /// Lancool 207: as Universal without the frame-rate command.
+    Base,
+    /// HydroShift II: frame rate 30 (it never answers the version query);
+    /// its pump and fans share the link, and Polychrome leaves them alone.
+    HydroShift2,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct UsbLcd {
+    pid: u16,
+    name: &'static str,
+    w: u32,
+    h: u32,
+    quality: u8,
+    max: usize,
+    /// How long to wait for the screen's answer.
+    reply_ms: u64,
+    init: Init,
+    round: bool,
+    /// Monitor-mode ids of the same screen.
+    desktop: &'static [u16],
+}
+
+const USB_LCDS: [UsbLcd; 4] = [
+    UsbLcd { pid: 0xA088, name: "Lian Li Universal Screen 8.8\"", w: 480, h: 1920, quality: 90, max: 512_000, reply_ms: 2000, init: Init::Universal, round: false, desktop: &[0xACE1, 0xAD21] },
+    UsbLcd { pid: 0xA065, name: "Lian Li Lancool 207 Digital", w: 720, h: 1472, quality: 95, max: 512_000, reply_ms: 200, init: Init::Base, round: false, desktop: &[0xACD1, 0xAD11] },
+    UsbLcd { pid: 0xA021, name: "Lian Li HydroShift II LCD Circle", w: 480, h: 480, quality: 85, max: 153_600, reply_ms: 2000, init: Init::HydroShift2, round: true, desktop: &[0xAD20] },
+    UsbLcd { pid: 0xA034, name: "Lian Li HydroShift II LCD Square", w: 480, h: 480, quality: 85, max: 153_600, reply_ms: 2000, init: Init::HydroShift2, round: false, desktop: &[0xAD22] },
+];
+
+/// The Lancool 207 takes its mode-switch bytes behind a 0x00.
+fn switch_prefix(desktop_pid: u16) -> bool {
+    matches!(desktop_pid, 0xACD1 | 0xAD11)
+}
 
 fn aio_name(pid: u16) -> &'static str {
     match pid {
@@ -67,45 +107,49 @@ pub fn scan(ctx: &ScanCtx) -> Vec<Candidate> {
             open: Arc::new(move || Ok(Box::new(TlFan::open(&[path.clone()])?) as Box<dyn Panel>)),
         });
     }
-    for d in ctx.usb(US_VID, &[US_PID]) {
-        let info = d.clone();
-        let id = d.serial_number().unwrap_or("0").to_string();
-        out.push(Candidate {
-            key: format!("panel:lianli-us:{id}"),
-            name: "Lian Li Universal Screen 8.8\"".into(),
-            note: "",
-            default_on: true,
-            open: Arc::new(move || Ok(Box::new(Universal::open(&info)?) as Box<dyn Panel>)),
-        });
-    }
-    // The Universal Screen in desktop (monitor) mode: offered, but only
-    // switched when the user turns it on in Polychrome.
-    for d in ctx.hid(DESKTOP_VID, &US_DESKTOP_PIDS) {
-        let path = d.path().to_owned();
-        let id = d.serial_number().unwrap_or("0").to_string();
-        if !seen.insert(format!("usd{id}")) {
-            continue;
+    for m in USB_LCDS {
+        for d in ctx.usb(US_VID, &[m.pid]) {
+            let info = d.clone();
+            let id = d.serial_number().unwrap_or("0").to_string();
+            out.push(Candidate {
+                key: format!("panel:lianli-{:04x}:{id}", m.pid),
+                name: m.name.into(),
+                note: "Close L-Connect first; only one program can drive the screen.",
+                default_on: true,
+                open: Arc::new(move || Ok(Box::new(BulkLcd::open(&info, m)?) as Box<dyn Panel>)),
+            });
         }
-        out.push(Candidate {
-            key: format!("panel:lianli-us:{id}"),
-            name: "Lian Li Universal Screen 8.8\" (monitor mode)".into(),
-            note: "The screen is in monitor mode. Turning it on here switches it to LCD mode: it restarts and comes back as a Polychrome screen. L-Connect can switch it back.",
-            default_on: false,
-            open: Arc::new(move || {
-                switch_to_lcd(&path)?;
-                Err("Switching the Universal Screen to LCD mode; it restarts and reappears in a few seconds.".into())
-            }),
-        });
+        // The same screen in desktop (monitor) mode: offered, but only
+        // switched when the user turns it on in Polychrome.
+        for d in ctx.hid(DESKTOP_VID, m.desktop) {
+            let path = d.path().to_owned();
+            let prefix = switch_prefix(d.product_id());
+            let id = d.serial_number().unwrap_or("0").to_string();
+            if !seen.insert(format!("desk{:04x}{id}", d.product_id())) {
+                continue;
+            }
+            out.push(Candidate {
+                key: format!("panel:lianli-{:04x}:{id}", m.pid),
+                name: format!("{} (monitor mode)", m.name),
+                note: "The screen is in monitor mode. Turning it on here switches it to LCD mode: it restarts and comes back as a Polychrome screen. L-Connect can switch it back.",
+                default_on: false,
+                open: Arc::new(move || {
+                    switch_to_lcd(&path, prefix)?;
+                    Err(format!("Switching the {} to LCD mode; it restarts and reappears in a few seconds.", m.name))
+                }),
+            });
+        }
     }
     out
 }
 
-fn switch_to_lcd(path: &std::ffi::CStr) -> Result<(), String> {
+fn switch_to_lcd(path: &std::ffi::CStr, prefix: bool) -> Result<(), String> {
     let api = hidapi::HidApi::new().map_err(|e| e.to_string())?;
     let d = api.open_path(path).map_err(|e| e.to_string())?;
     // "5f3759df", as L-Connect sends it.
-    d.write(&[0x35, 0x66, 0x33, 0x37, 0x35, 0x39, 0x64, 0x66])
-        .map_err(|e| format!("mode switch: {e}"))?;
+    let magic = [0x35, 0x66, 0x33, 0x37, 0x35, 0x39, 0x64, 0x66];
+    let bytes: Vec<u8> = if prefix { std::iter::once(0).chain(magic).collect() } else { magic.to_vec() };
+    d.write(&bytes).map_err(|e| format!("mode switch: {e}"))?;
     Ok(())
 }
 
@@ -235,12 +279,9 @@ impl Panel for TlFan {
 }
 
 // ---------------------------------------------------------------------------
-// Universal Screen 8.8"
+// Bulk-USB screens: Universal Screen, Lancool 207 Digital, HydroShift II
 
-const US_W: u32 = 480;
-const US_H: u32 = 1920;
-const US_MAX: usize = 512_000;
-const US_TIMEOUT: Duration = Duration::from_secs(2);
+const US_WRITE_TIMEOUT: Duration = Duration::from_secs(2);
 const CMD_GET_VER: u8 = 0x0A;
 const CMD_BRIGHTNESS: u8 = 0x0E;
 const CMD_FRAME_RATE: u8 = 0x0F;
@@ -307,19 +348,28 @@ pub fn des_cbc(data: &[u8], key: &[u8; 8]) -> Vec<u8> {
     out
 }
 
-struct Universal {
+struct BulkLcd {
     link: BulkLink,
     hdr: Header,
+    m: UsbLcd,
 }
 
-impl Universal {
-    fn open(info: &nusb::DeviceInfo) -> Result<Universal, String> {
+impl BulkLcd {
+    fn open(info: &nusb::DeviceInfo, m: UsbLcd) -> Result<BulkLcd, String> {
         let link = BulkLink::open(info, Some(0), Some(0x01))?;
-        let mut u = Universal { link, hdr: Header::new() };
+        let mut u = BulkLcd { link, hdr: Header::new(), m };
         u.exchange(CMD_STOP_PLAY, &[])?;
         std::thread::sleep(Duration::from_millis(150));
-        let _ = u.exchange(CMD_GET_VER, &[]);
-        u.exchange(CMD_FRAME_RATE, &[30])?;
+        if m.init != Init::HydroShift2 {
+            let _ = u.exchange(CMD_GET_VER, &[]);
+        }
+        if m.init != Init::Base {
+            // The HydroShift II sometimes refuses this at first; carry on.
+            let r = u.exchange(CMD_FRAME_RATE, &[30]);
+            if m.init == Init::Universal {
+                r?;
+            }
+        }
         let now = local_time();
         let _ = u.exchange(CMD_SET_CLOCK, &now);
         let _ = u.exchange(CMD_STOP_CLOCK, &[0]);
@@ -327,12 +377,14 @@ impl Universal {
         Ok(u)
     }
 
-    /// Send a header (plus payload) and read the 512-byte answer.
+    /// Send a header (plus payload) and read the 512-byte answer. Only a
+    /// failed write is an error: some commands go unanswered (an empty
+    /// answer), as lian-li-linux treats them.
     fn exchange_with(&mut self, cmd: u8, params: &[u8], payload: &[u8]) -> Result<Vec<u8>, String> {
         let mut pkt = self.hdr.build(cmd, params).to_vec();
         pkt.extend_from_slice(payload);
-        self.link.write(&pkt, US_TIMEOUT, false)?;
-        self.link.read(512, US_TIMEOUT)
+        self.link.write(&pkt, US_WRITE_TIMEOUT, false)?;
+        Ok(self.link.read(512, Duration::from_millis(self.m.reply_ms)).unwrap_or_default())
     }
 
     fn exchange(&mut self, cmd: u8, params: &[u8]) -> Result<Vec<u8>, String> {
@@ -342,16 +394,17 @@ impl Universal {
     /// A transparent picture layer and a black photo layer, so the screen's
     /// own clock and widgets don't show through.
     fn clear_layers(&mut self) {
+        let (w, h) = (self.m.w, self.m.h);
         let mut png = Vec::new();
-        let clear = RgbaImage::new(US_W, US_H);
+        let clear = RgbaImage::new(w, h);
         if clear
             .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
             .is_ok()
         {
             let _ = self.exchange_with(CMD_PUSH_PNG, &(png.len() as u32).to_be_bytes(), &png);
         }
-        let black = RgbaImage::from_pixel(US_W, US_H, image::Rgba([0, 0, 0, 255]));
-        if let Ok(j) = super::jpeg(&black, 90) {
+        let black = RgbaImage::from_pixel(w, h, image::Rgba([0, 0, 0, 255]));
+        if let Ok(j) = super::jpeg(&black, self.m.quality) {
             let _ = self.exchange_with(CMD_PUSH_JPG, &(j.len() as u32).to_be_bytes(), &j);
         }
     }
@@ -372,15 +425,18 @@ fn local_time() -> [u8; 8] {
     }
 }
 
-impl Panel for Universal {
+impl Panel for BulkLcd {
     fn size(&self) -> (u32, u32) {
-        (US_W, US_H)
+        (self.m.w, self.m.h)
     }
     fn max_fps(&self) -> f32 {
         30.0
     }
+    fn round(&self) -> bool {
+        self.m.round
+    }
     fn show(&mut self, frame: &RgbaImage) -> Result<(), String> {
-        let j = jpeg_max(frame, 90, US_MAX)?;
+        let j = jpeg_max(frame, self.m.quality, self.m.max)?;
         let reply = self.exchange_with(CMD_PUSH_JPG, &(j.len() as u32).to_be_bytes(), &j)?;
         // Byte 8 of the answer is how many frames the screen has queued.
         if reply.get(8).copied().unwrap_or(0) > 3 {
@@ -421,6 +477,15 @@ mod tests {
         let pt = [0x01u8, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF];
         let p: Vec<u8> = pt.iter().zip(k).map(|(a, b)| a ^ b).collect();
         assert_eq!(des_cbc(&p, &k), vec![0x85, 0xE8, 0x13, 0x54, 0x0F, 0x0A, 0xB4, 0x05]);
+    }
+
+    #[test]
+    fn bulk_screens() {
+        assert_eq!(USB_LCDS.iter().map(|m| m.pid).collect::<Vec<_>>(), [0xA088, 0xA065, 0xA021, 0xA034]);
+        let l207 = USB_LCDS.iter().find(|m| m.pid == 0xA065).unwrap();
+        assert_eq!((l207.w, l207.h, l207.init), (720, 1472, Init::Base));
+        assert!(USB_LCDS.iter().find(|m| m.pid == 0xA021).unwrap().round);
+        assert!(switch_prefix(0xACD1) && switch_prefix(0xAD11) && !switch_prefix(0xAD20));
     }
 
     #[test]

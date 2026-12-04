@@ -17,7 +17,7 @@ impl PanelsUi {
     pub fn show(&mut self, ui: &mut egui::Ui) {
         let views = panels::views();
         section(ui, "Screens", |ui| {
-            ui.label("Logitech G19, Lian Li (Galahad II LCD, Uni Fan TL LCD, Universal Screen), Turzx, Thermalright Vision, NZXT Kraken Z/Elite and Corsair LCD screens. Each can show live readings, a picture or GIF, or its own screen.");
+            ui.label("Logitech G19, Lian Li (Galahad II LCD, HydroShift II LCD, Uni Fan TL LCD, Universal Screen, Lancool 207 Digital), Turzx, Thermalright Vision, NZXT Kraken Z/Elite and Corsair LCD screens. Each can show live readings, a picture or GIF, or its own screen.");
             if views.is_empty() {
                 ui.label(RichText::new("No supported screen is plugged in.").color(MUTED));
                 return;
