@@ -146,6 +146,7 @@ LED strips and more). Anything marked supported there shows up in Polychrome.
 | GIGABYTE AORUS LCD Edge View (graphics card screen) | NVIDIA I2C, address 0x61 | Tested (RTX 3070 Ti Master, F2.0) |
 | HM Hub Pro (USB hub with a screen, C019:0401) | CDC serial | Tested (fw 1.3.7) |
 | Skydimo ambilight strips, light bars and LED strips | Adalight-style serial (CH340) or HID | Untested (written from Skydimo's controller plugins) |
+| Wi-Fi lights: Govee, Philips Hue, Nanoleaf, WLED, Yeelight, WiZ, LIFX, Kasa, Elgato | Settings → Wi-Fi lights scans the network and pairs them, then the bundled OpenRGB drives them | Untested on real lights (pairing and set-up tested against simulated devices) |
 | RAM, other graphics cards, and anything else OpenRGB knows ([list](https://openrgb.org/devices_1.1.html)) | Bundled OpenRGB (SDK server) | Tested |
 | Motherboard fans and temperatures | LibreHardwareMonitor (helper process) | Tested |
 

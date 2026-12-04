@@ -26,6 +26,8 @@ pub mod fx_ui;
 mod history;
 #[path = "ui_multi.rs"]
 mod multi;
+#[path = "ui_wifi.rs"]
+pub mod wifi_ui;
 
 const ACCENT: Color32 = Color32::from_rgb(0x44, 0xD6, 0x9A);
 const AMBER: Color32 = Color32::from_rgb(0xF2, 0xB2, 0x3E);
@@ -87,6 +89,8 @@ pub struct App {
     pub screens: screens_ui::ScreenUi,
     /// Bottom of the floating top bar (canvas content starts below it).
     pub top_h: f32,
+    /// Settings → Wi-Fi lights.
+    pub wifi: wifi_ui::WifiUi,
 }
 
 fn c32(c: Rgb) -> Color32 {
@@ -866,6 +870,8 @@ impl App {
                         }
                     }
                 }
+
+                self.wifi.show(ui, bundled, st.openrgb);
 
                 section(ui, "Files", |ui| {
                     let dir = crate::settings::data_dir();

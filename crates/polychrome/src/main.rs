@@ -23,6 +23,7 @@ mod settings;
 mod system_chroma;
 mod tray;
 mod ui;
+mod wifi_lights;
 
 use chroma_types::{BRIDGE_PORT, REST_PORT};
 use eframe::egui;
@@ -273,6 +274,7 @@ fn main() -> eframe::Result {
                 history: Default::default(),
                 screens: ui::screens_ui::ScreenUi::new(demo),
                 top_h: 60.0,
+                wifi: Default::default(),
             }))
         }),
     );
