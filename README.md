@@ -235,24 +235,23 @@ the maker's app.
 Lighting only: Polychrome never sends fan or pump commands to a hub, so the
 fans on them keep the speed the hub gives them.
 
-### Compared with Aurora, Artemis, SignalRGB and OpenRGB
+### How many devices each program supports
 
-What each program can light, from their public device lists (December
-2026). Check their lists for your exact model; they change often.
+The most devices each program can light, as of December 2026. No program
+publishes a checkable count, so these are counted from source or device lists.
+Treat them as rough and check each list for your exact model.
 
-| | Polychrome | [Aurora](https://github.com/Aurora-RGB/Aurora) | [Artemis](https://github.com/Artemis-RGB/Artemis) | [SignalRGB](https://signalrgb.com/devices) | [OpenRGB](https://openrgb.org/devices_1.1.html) |
-|---|---|---|---|---|---|
-| How it reaches devices | Its own drivers, plus the bundled OpenRGB | Vendor SDKs (some need the vendor's app running), plus OpenRGB | RGB.NET device providers (vendor SDKs), plus OpenRGB | Its own device plugins | Its own drivers |
-| Razer | Own driver from OpenRazer's data, no Synapse | Through Razer's SDK (Synapse) | Through Razer's SDK (Synapse) | Yes | Yes |
-| Wooting | One, Two, Two HE, 60HE, 80HE, UwU (through OpenRGB); One / Two layouts from Aurora | Yes (Wooting SDK) | Yes (Wooting SDK) | Yes, HE models included | One, Two, Two HE, 60HE, 80HE, UwU |
-| Ducky | One 2 RGB, One 2 RGB TKL, Shine 7 (through OpenRGB), with Aurora's layouts | One 2 RGB, One 2 RGB TKL, Shine 7 | Only through OpenRGB | Not listed | One 2 RGB, One 2 RGB TKL, Shine 7 |
-| RAM, motherboards, graphics cards | ASUS Aura USB and RGB Fusion GPUs itself, the rest through OpenRGB | Through vendor SDKs or OpenRGB | Through vendor SDKs or OpenRGB | Yes | Yes |
-| Older RGB hubs (above) | Through OpenRGB; HM Hub Pro itself | Through OpenRGB | Through OpenRGB | Some | Yes |
-| Lit monitors (Alienware, LG, ASUS) | Own drivers | Not checked | Not checked | Yes | Some (LG) |
-| Cooler, case and keyboard screens | Yes (list above) | Not checked | Not checked | Not checked | No |
-| Game lighting it receives | Razer Chroma, Logitech LightSync (incl. signed-DLL games), AlienFX, Corsair iCUE SDK 2/3 | Its own game profiles, plus LightSync / LightFX wrappers | Its own game plugins, plus wrappers | Its own game integrations | None |
-| Apps written for OpenRGB can drive it | Yes (port 6742) | No | No | No | Yes |
-| Licence | MIT | MIT | PolyForm Noncommercial | Closed source, free with a paid tier | GPL-2 |
+| Program | Devices | How the number was reached |
+|---|---|---|
+| [SignalRGB](https://signalrgb.com/devices) | about 2,400 | Entries in its device page (2,407 device IDs, December 2026; a model with several USB IDs counts more than once). It advertises "6,000+", but the page lists about 2,400 |
+| Polychrome | about 2,260 | Everything OpenRGB 1.1 detects (about 1,900, through the bundled copy), plus about 340 it drives itself: 220 Razer models, 64 cooler / case / keyboard screens, 41 Skydimo strips, 4 lit monitors, ASUS Aura USB, RGB Fusion GPUs, NZXT Kraken, Gravastar and more. Counted from its virtual device list |
+| [OpenRGB 1.1](https://openrgb.org/devices_1.1.html) | about 1,900 | Device names in its detectors (1,943, or 1,895 once variants that differ only by USB ID are merged) |
+| [Aurora](https://github.com/Aurora-RGB/Aurora/wiki/Supported-Devices) | No count published | Its own support covers 9 brands (Asus, Bloody, Corsair, Alienware / LightFX, Logitech, Razer, Sony DS4 / DualSense, Wooting, Yeelight), several through the vendor's app. With OpenRGB running it also lights OpenRGB's about 1,900 |
+| [Artemis](https://github.com/DarthAffe/RGB.NET) | No count published | 13 RGB.NET providers (Asus, Cooler Master, Corsair, DMX, Logitech, MSI, Novation, Pico Pi, Razer, SteelSeries, WLED, WS281x, Wooting), most through the vendor's app. With OpenRGB running it also lights OpenRGB's about 1,900 |
+
+Polychrome also uses Aurora's per-key layouts for 62 keyboards and about 30
+other devices; those are layouts for devices it already drives, not extra
+devices, so they aren't in the count.
 
 Screens (Settings → Screens) show live readings (a clock and the sensors you
 pick, over a dimmed picture if you like), a picture or GIF, or the device's
