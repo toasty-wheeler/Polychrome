@@ -448,15 +448,20 @@ pub struct Settings {
     pub close_to_tray: bool,
     pub openrgb: bool,
     pub openrgb_port: u16,
+    /// Set once the bundled OpenRGB was moved off 6742, which Polychrome's own
+    /// OpenRGB SDK server now answers.
+    #[serde(default)] // missing in old files: false, not Settings::default()
+    pub openrgb_port_moved: bool,
     /// Folders where the game bridge DLL was installed.
     pub bridge_installs: Vec<String>,
     /// Master brightness for everything.
     pub master_brightness: f32,
     /// Colour lists the user saved, by name.
     pub saved_spectra: Vec<(String, Vec<Color>)>,
-    /// The Chroma emulator window is open.
+    /// No longer used (the virtual device list was in the side panel); kept so
+    /// older settings files still load.
     pub emulator: bool,
-    /// Emulated devices switched on in it (ids from `devices::demo::EMULATED`).
+    /// Virtual devices on the grid (ids from `devices::demo`: `VIRTUAL`, `hardware`).
     pub emulated: Vec<String>,
     /// Fan curves and links.
     pub fans: crate::fans::FanSettings,
@@ -472,6 +477,7 @@ impl Default for Settings {
             animated_backdrop: false,
             openrgb: true,
             openrgb_port: crate::devices::openrgb::PORT,
+            openrgb_port_moved: true,
             bridge_installs: Vec::new(),
             master_brightness: 1.0,
             saved_spectra: Vec::new(),
@@ -508,8 +514,19 @@ impl Settings {
         let Ok(text) = std::fs::read_to_string(&p) else {
             return Settings::default();
         };
-        match serde_json::from_str(text.trim_start_matches('\u{feff}')) {
-            Ok(s) => s,
+        match serde_json::from_str::<Settings>(text.trim_start_matches('\u{feff}')) {
+            Ok(mut s) => {
+                if !s.openrgb_port_moved {
+                    // Older files lack the flag (serde default false).
+                    if s.openrgb_port == crate::openrgb_server::PORT {
+                        s.openrgb_port = crate::devices::openrgb::PORT;
+                        log::info!("bundled OpenRGB moved to port {}", s.openrgb_port);
+                    }
+                    s.openrgb_port_moved = true;
+                    s.save();
+                }
+                s
+            }
             Err(e) => {
                 // Keep the unreadable file rather than saving defaults over it.
                 let bad = p.with_extension("json.unreadable");
@@ -567,6 +584,22 @@ fn path() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bundled_openrgb_leaves_the_sdk_port() {
+        let dir = std::env::temp_dir().join(format!("polychrome-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::env::set_var("POLYCHROME_DATA", &dir);
+        std::fs::write(dir.join("settings.json"), r#"{"openrgb_port":6742}"#).unwrap();
+        assert_eq!(Settings::load().openrgb_port, crate::devices::openrgb::PORT);
+        // A port chosen after the move is kept, even 6742.
+        std::fs::write(dir.join("settings.json"), r#"{"openrgb_port":6742,"openrgb_port_moved":true}"#).unwrap();
+        assert_eq!(Settings::load().openrgb_port, 6742);
+        std::fs::write(dir.join("settings.json"), r#"{"openrgb_port":7000}"#).unwrap();
+        assert_eq!(Settings::load().openrgb_port, 7000);
+        std::env::remove_var("POLYCHROME_DATA");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn loads_settings_from_before_zones() {

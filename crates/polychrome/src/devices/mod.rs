@@ -4,14 +4,21 @@
 pub mod aorus_lcd;
 pub mod fusion_gpu;
 pub mod aura;
+pub mod aurora;
 pub mod comport;
 pub mod demo;
 pub mod gravastar;
 pub mod hmhub;
 pub mod kraken;
+pub mod keyboard_geom;
+pub mod monitors;
 pub mod openrgb;
+pub mod panel;
 pub mod razer;
 pub mod razer_db;
+pub mod razer_headset;
+pub mod razer_zones;
+pub mod saved;
 pub mod skydimo;
 
 use chroma_types::{ChromaKind, Rgb};
@@ -134,6 +141,11 @@ pub trait Driver: Send {
     fn hint_driven(&self) -> bool {
         false
     }
+    /// A hint-driven device shows live colours (or held one back, see
+    /// `saved::WriteBudget`): call it again even if the hint is unchanged.
+    fn pending(&self) -> bool {
+        false
+    }
     /// Re-send even unchanged frames this often, to win against other
     /// software writing to the same device. `None` = never.
     fn keepalive(&self) -> Option<Duration> {
@@ -161,6 +173,38 @@ pub fn logo(x: f32, y: f32) -> Led {
     }
 }
 
+/// The bundled OpenRGB's USB HID detectors for vendors Polychrome also
+/// drives itself: (detector name, vid, pid). Generated from OpenRGB's source
+/// by tools/openrgb-detectors/gen.py.
+pub fn openrgb_detectors() -> impl Iterator<Item = (&'static str, u16, u16)> {
+    include_str!("openrgb_detectors.tsv").lines().filter_map(|l| {
+        let mut f = l.split('\t');
+        let name = f.next()?;
+        let vid = u16::from_str_radix(f.next()?.trim(), 16).ok()?;
+        let pid = u16::from_str_radix(f.next()?.trim(), 16).ok()?;
+        Some((name, vid, pid))
+    })
+}
+
+/// Whether the bundled OpenRGB supports this USB device.
+pub fn openrgb_knows(vid: u16, pid: u16) -> bool {
+    openrgb_detectors().any(|(_, v, p)| v == vid && p == pid)
+}
+
+/// Whether Polychrome drives this USB device itself (and so keeps it from
+/// OpenRGB). Razer devices count only when Polychrome knows the model;
+/// unknown ones are left to OpenRGB when it supports them.
+pub fn drives_natively(vid: u16, pid: u16) -> bool {
+    match vid {
+        razer::RAZER_VID => razer::supported(pid),
+        _ if monitors::drives(vid, pid) => true,
+        aura::VID => aura::PIDS.contains(&pid),
+        kraken::VID => pid == kraken::PID,
+        gravastar::VID => true,
+        _ => false,
+    }
+}
+
 pub fn ring(prefix: &str, n: usize, cx: f32, cy: f32, r: f32) -> Vec<Led> {
     (0..n)
         .map(|i| {
@@ -175,4 +219,27 @@ pub fn ring(prefix: &str, n: usize, cx: f32, cy: f32, r: f32) -> Vec<Led> {
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod native_tests {
+    use super::*;
+
+    #[test]
+    fn razer_split_by_model() {
+        // Known (OpenRazer data): Polychrome drives it.
+        assert!(drives_natively(0x1532, 0x0257)); // Huntsman Mini
+        // Unknown to Polychrome, supported by OpenRGB: left to OpenRGB.
+        assert!(!drives_natively(0x1532, 0x0549)); // Kraken V3
+        assert!(openrgb_knows(0x1532, 0x0549));
+        assert!(drives_natively(0x0B05, 0x1BED));
+        assert!(!drives_natively(0x046D, 0xC229));
+    }
+
+    #[test]
+    fn openrgb_location_ids() {
+        let loc = r"HID: \\?\HID#VID_1532&PID_0099&MI_00#7&2a5c9e1&0&0000#{4d1e55b2}";
+        assert_eq!(openrgb::usb_id(loc), Some((0x1532, 0x0099)));
+        assert_eq!(openrgb::usb_id("I2C: PawnIO SMBus, address 0x70"), None);
+    }
 }

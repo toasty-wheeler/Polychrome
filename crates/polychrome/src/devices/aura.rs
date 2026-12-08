@@ -9,9 +9,11 @@ use chroma_types::{ChromaKind, Rgb};
 use hidapi::{HidApi, HidDevice};
 
 pub const VID: u16 = 0x0B05;
-/// Aura mainboard controller product ids (OpenRGB list). Only 0x18F3 tested.
+/// Aura mainboard controller product ids (OpenRGB 1.1's list: its
+/// "ASUS Aura Addressable" and "ASUS Aura Motherboard" detectors). Only
+/// 0x18F3 tested.
 pub const PIDS: &[u16] = &[
-    0x1867, 0x1872, 0x18A3, 0x18A5, 0x18F3, 0x1939, 0x19AF, 0x1AA6,
+    0x1867, 0x1872, 0x18A3, 0x18A5, 0x18F3, 0x1939, 0x19AF, 0x1AA6, 0x1BED,
 ];
 
 const CMD_DIRECT: u8 = 0x40;

@@ -10,4 +10,7 @@ awk -F'\t' 'NR==FNR { if ($3=="frame" && !($2 in fr)) { fr[$2]=$4"|"$5"|"$6"|"$1
   "$T/switch.tsv" "$T/daemon.tsv" > "$T/joined.tsv"
 grep "^matrix-no-frame" "$T/joined.tsv" | cut -f2,5 | sed 's/^/not in table (special frame handling): /' >&2 || true
 perl "$H/gen.pl" "$T/joined.tsv" "$H/manual.tsv" > "$H/../../crates/polychrome/src/devices/razer_db.rs"
+# Devices OpenRazer lights as whole zones (logo, scroll wheel, backlight…).
+perl "$H/zones.pl" "$O/driver" > "$T/zones.tsv"
+perl "$H/gen_zones.pl" "$T/zones.tsv" "$T/daemon.tsv" "$H/../../crates/polychrome/src/devices/razer_db.rs" > "$H/../../crates/polychrome/src/devices/razer_zones.rs"
 rm -rf "$T"

@@ -123,10 +123,18 @@ pub fn record_hw(hw: &[crate::sensors::Hw]) {
                 Kind::Temp if crate::sensors::valid_temp(Some(v)).is_some() => record(&s.id, &name, Unit::Celsius, v),
                 Kind::Fan => record(&s.id, &name, Unit::Rpm, v),
                 Kind::Control => record(&s.id, &name, Unit::Percent, v),
+                // Only the headline numbers (not every core), so pickers stay short.
+                Kind::Load if headline(&s.name, &["cpu total", "gpu core"]) => record(&s.id, &name, Unit::Percent, v),
+                Kind::Power if headline(&s.name, &["package", "gpu power"]) => record(&s.id, &name, Unit::Watts, v),
                 _ => {}
             }
         }
     }
+}
+
+fn headline(name: &str, wanted: &[&str]) -> bool {
+    let n = name.to_lowercase();
+    wanted.iter().any(|w| n.contains(w))
 }
 
 /// Ids of the HM Hub's readings.

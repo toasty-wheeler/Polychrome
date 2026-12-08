@@ -26,6 +26,12 @@ pub mod fx_ui;
 mod history;
 #[path = "ui_multi.rs"]
 mod multi;
+#[path = "ui_wifi.rs"]
+pub mod wifi_ui;
+#[path = "ui_panels.rs"]
+pub mod panels_ui;
+#[path = "ui_virtual.rs"]
+mod virtual_ui;
 
 const ACCENT: Color32 = Color32::from_rgb(0x44, 0xD6, 0x9A);
 const AMBER: Color32 = Color32::from_rgb(0xF2, 0xB2, 0x3E);
@@ -74,6 +80,12 @@ pub struct App {
     pub _tray: Option<tray_icon::TrayIcon>,
     /// Cached system-wide Chroma install state (refreshed every few seconds).
     pub sys_status: Option<(std::time::Instant, crate::system_chroma::SystemStatus)>,
+    /// Cached install state of the Logitech / LightFX wrappers.
+    pub wrap_status: Option<(std::time::Instant, crate::system_chroma::WrapperStatus)>,
+    /// The "OBS is supported via a script" notice was closed (until OBS restarts).
+    pub obs_hint_closed: bool,
+    /// Self-test: scroll the Games tab to the wrapper section once.
+    pub scroll_wrappers: bool,
     /// Running elevated install/remove.
     pub sys_job: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
     /// Cached state of the OpenRGB admin task (for the port it was checked for).
@@ -87,6 +99,11 @@ pub struct App {
     pub screens: screens_ui::ScreenUi,
     /// Bottom of the floating top bar (canvas content starts below it).
     pub top_h: f32,
+    /// Settings → Wi-Fi lights.
+    pub wifi: wifi_ui::WifiUi,
+    pub vdev: virtual_ui::VdevUi,
+    /// Settings → Screens.
+    pub panels: panels_ui::PanelsUi,
 }
 
 fn c32(c: Rgb) -> Color32 {
@@ -223,84 +240,15 @@ impl eframe::App for App {
             Tab::Settings => self.settings_tab(ctx, &snap),
             Tab::Log => self.log_tab(ctx),
         }
-        self.emulator_window(ctx);
+        if self.tab == Tab::Devices {
+            self.virtual_window(ctx);
+        }
         self.track_history(ctx, false);
         ctx.request_repaint_after(Duration::from_millis(33));
     }
 }
 
 impl App {
-    /// The Chroma emulator: a small floating window of switches, one per
-    /// device type. Each switch adds an emulated device to the device grid.
-    fn emulator_window(&mut self, ctx: &egui::Context) {
-        let (open, mut on) = {
-            let s = self.settings.lock().unwrap();
-            (s.emulator, s.emulated.clone())
-        };
-        if !open {
-            return;
-        }
-        let before = on.clone();
-        let mut close = false;
-        let screen = ctx.screen_rect();
-        egui::Area::new(egui::Id::new("chroma-emulator"))
-            .order(egui::Order::Foreground)
-            .movable(true)
-            .default_pos(egui::pos2(screen.left() + screen.width() * 0.42, screen.top() + 90.0))
-            .show(ctx, |ui| {
-                glass::frame(ui, glass::Glass::panel(14.0), 14, |ui| {
-                    ui.set_width(220.0);
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("Chroma emulator").strong().color(Color32::WHITE));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.add(egui::Button::new(RichText::new("×").size(15.0).color(MUTED)).frame(false)).on_hover_text("Close (the switches are kept)").clicked() {
-                                close = true;
-                            }
-                        });
-                    });
-                    ui.add_space(4.0);
-                    let list = crate::devices::demo::EMULATED;
-                    for (i, (id, label)) in list.iter().enumerate() {
-                        if i == crate::devices::demo::EMULATED_CHROMA {
-                            ui.add_space(4.0);
-                            ui.label(RichText::new("Other lighting").color(MUTED).size(11.5));
-                        }
-                        ui.horizontal(|ui| {
-                            let mut b = on.iter().any(|o| o == id);
-                            ui.label(RichText::new(label.to_uppercase()).size(12.0).color(Color32::from_gray(225)));
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if toggle(ui, &mut b).changed() {
-                                    on.retain(|o| o != id);
-                                    if b {
-                                        on.push(id.to_string());
-                                    }
-                                }
-                            });
-                        });
-                    }
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        if ui.small_button("All on").clicked() {
-                            on = list.iter().map(|(id, _)| id.to_string()).collect();
-                        }
-                        if ui.small_button("All off").clicked() {
-                            on.clear();
-                        }
-                    });
-                    ui.label(RichText::new("Emulated devices get the same game and effect lighting a real one would. Nothing is sent to hardware.").color(MUTED).size(11.5));
-                });
-            });
-        if on != before || close {
-            let mut s = self.settings.lock().unwrap();
-            s.emulated = on;
-            if close {
-                s.emulator = false;
-            }
-            drop(s);
-            self.mark_dirty();
-        }
-    }
-
     fn top_bar(&mut self, ctx: &egui::Context, snap: &Snapshot) {
         let pl = crate::prof::scope("top bar: hub lock");
         let (rest, bridge) = {
@@ -375,6 +323,25 @@ impl App {
                     glass::shape(r, glass::Glass::panel(12.0)),
                     egui::Shape::rect_filled(r, 12.0, Color32::from_rgba_unmultiplied(0x60, 0x40, 0x00, 70)),
                 ]));
+                bottom = r.bottom();
+            }
+            if !snap.obs_running {
+                self.obs_hint_closed = false;
+            } else if !snap.obs_script && !self.obs_hint_closed {
+                ui.add_space(14.0);
+                let slot = ui.painter().add(egui::Shape::Noop);
+                let row = ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("ℹ").color(ACCENT).size(15.0));
+                    ui.label(RichText::new("OBS Studio is running. Polychrome supports it through a script you add in OBS once: your keyboard lights up while you record or stream.").color(Color32::WHITE));
+                    if ui.small_button("Show me").clicked() {
+                        self.tab = Tab::Games;
+                    }
+                    if ui.small_button("Dismiss").clicked() {
+                        self.obs_hint_closed = true;
+                    }
+                });
+                let r = row.response.rect.expand2(Vec2::new(12.0, 7.0));
+                ui.painter().set(slot, glass::shape(r, glass::Glass::panel(12.0)));
                 bottom = r.bottom();
             }
             bottom
@@ -542,6 +509,7 @@ impl App {
             if let Ok(r) = rx.try_recv() {
                 self.sys_job = None;
                 self.sys_status = None;
+                self.wrap_status = None;
                 match r {
                     Ok(m) => {
                         log::info!("system-wide Chroma: {}", m.replace('\n', "; "));
@@ -630,6 +598,143 @@ impl App {
         }
     }
 
+    /// Logitech LightSync, Alienware LightFX (system-wide) and Corsair iCUE (per game).
+    fn wrappers_section(&mut self, ui: &mut egui::Ui) {
+        use crate::system_chroma::{self as sc, LogiState, SysDll};
+        let stale = self.wrap_status.as_ref().map(|(t, _)| t.elapsed().as_secs() >= 3).unwrap_or(true);
+        if self.wrap_status.is_none() || (stale && self.sys_job.is_none()) {
+            self.wrap_status = Some((std::time::Instant::now(), sc::wrapper_status()));
+        }
+        let st = self.wrap_status.as_ref().unwrap().1.clone();
+        let busy = self.sys_job.is_some();
+        let mut start: Option<&'static str> = None;
+
+        if std::mem::take(&mut self.scroll_wrappers) {
+            ui.scroll_to_cursor(Some(egui::Align::TOP));
+        }
+        section(ui, "Logitech, Alienware and Corsair games", |ui| {
+            ui.label("Games with Logitech LightSync (LED SDK) or Alienware AlienFX (LightFX) lighting can send it here too. This installs Polychrome's bridge where those games look for it: LightFX.dll in System32 / SysWOW64, and Logitech's LED SDK entry in the registry. Needs administrator permission once.");
+            let fx = |d: SysDll| match d {
+                SysDll::Ours => ("Polychrome".to_string(), ACCENT),
+                SysDll::Other => ("Alienware's".to_string(), AMBER),
+                SysDll::Missing => ("not installed".to_string(), MUTED),
+            };
+            let logi = |d: &LogiState| match d {
+                LogiState::Ours => ("Polychrome".to_string(), ACCENT),
+                LogiState::Other(p) => (format!("another app ({})", p), AMBER),
+                LogiState::Missing => ("not installed".to_string(), MUTED),
+            };
+            for (label, (t, c)) in [
+                ("LightSync, 64-bit games", logi(&st.logi64)),
+                ("LightSync, 32-bit games", logi(&st.logi32)),
+                ("LightFX, 64-bit games", fx(st.lightfx64)),
+                ("LightFX, 32-bit games", fx(st.lightfx32)),
+            ] {
+                ui.horizontal(|ui| {
+                    dot(ui, c);
+                    ui.label(RichText::new(format!("{label}: {t}")).color(c));
+                });
+            }
+            if matches!(st.logi64, LogiState::Other(_)) || matches!(st.logi32, LogiState::Other(_)) {
+                ui.label(RichText::new("Logitech G HUB / LGS is set up to receive LightSync games. Installing sends those games here instead; removing puts Logitech's entry back.").color(MUTED).size(12.5));
+            }
+            let ghub = self.hub.lock().map(|h| h.ghub_status.clone()).unwrap_or_default();
+            if st.logi_signed {
+                ui.label(RichText::new("LightSync games load Logitech's own signed DLL, which Polychrome answers in place of G HUB. Games with anti-cheat or signature checks (GTA V) accept it.").color(MUTED).size(12.5));
+                if let crate::sdk::ServerStatus::PortBusy(p) = ghub {
+                    ui.label(RichText::new(format!("Port {p} is taken, probably by Logitech G HUB itself, so LightSync games go to G HUB. Quit or uninstall G HUB to get them here.")).color(AMBER).size(12.5));
+                }
+            } else if !st.signed_available {
+                ui.label(RichText::new("Games that check the DLL's signature or use anti-cheat (GTA V) refuse Polychrome's own LightSync DLL. If Logitech G HUB is installed once, Polychrome keeps a copy of Logitech's signed DLL and uses that instead (G HUB can be uninstalled afterwards).").color(MUTED).size(12.5));
+            }
+            let orgb = self.hub.lock().map(|h| h.orgb_server_status.clone()).unwrap_or_default();
+            ui.horizontal(|ui| {
+                let (c, t) = match orgb {
+                    crate::sdk::ServerStatus::Listening(p) => (ACCENT, format!("listening on port {p}")),
+                    crate::sdk::ServerStatus::PortBusy(p) => (AMBER, format!("port {p} is taken by another OpenRGB")),
+                    crate::sdk::ServerStatus::Starting => (MUTED, "starting".to_string()),
+                };
+                dot(ui, c);
+                ui.label(RichText::new(format!("OpenRGB apps (Assetto Corsa RGB Control and others): {t}")).color(c));
+            });
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if busy {
+                    ui.spinner();
+                    ui.label("Waiting for administrator permission…");
+                } else {
+                    if st.any_ours() && ui.button("Remove").clicked() {
+                        start = Some("wrappers-remove");
+                    }
+                    let label = if st.installed() { "Reinstall" } else { "Install for LightSync and LightFX games" };
+                    if ui.button(label).clicked() {
+                        start = Some("wrappers-install");
+                    }
+                }
+            });
+
+            ui.add_space(8.0);
+            ui.label(RichText::new("Corsair iCUE games").strong());
+            ui.label("iCUE games carry Corsair's SDK DLL (CUESDK…dll) in their own folder. Pick the game's .exe and Polychrome puts its bridge in place of that DLL, keeping the original next to it; removing it below puts the original back. Games built on the newer iCUE SDK 4 aren't supported yet.");
+            if ui.button("➕  Add an iCUE game…").clicked() {
+                if let Some(exe) = rfd::FileDialog::new().add_filter("Game", &["exe"]).set_title("Pick the game's .exe").pick_file() {
+                    match crate::games::install_cue(&exe) {
+                        Ok(dlls) => {
+                            let mut s = self.settings.lock().unwrap();
+                            for d in &dlls {
+                                let p = d.display().to_string();
+                                log::info!("iCUE bridge installed: {p}");
+                                if !s.bridge_installs.contains(&p) {
+                                    s.bridge_installs.push(p);
+                                }
+                            }
+                            drop(s);
+                            self.mark_dirty();
+                            self.toast(format!("Bridge installed in place of {} Corsair DLL(s). They're listed under the bridge DLLs above.", dlls.len()), true);
+                        }
+                        Err(e) => self.toast(e, false),
+                    }
+                }
+            }
+        });
+
+        if let Some(action) = start {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let ctx = ui.ctx().clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(sc::run_elevated(action));
+                ctx.request_repaint();
+            });
+            self.sys_job = Some(rx);
+        }
+    }
+
+    fn obs_section(&mut self, ui: &mut egui::Ui, snap: &Snapshot) {
+        section(ui, "OBS Studio", |ui| {
+            ui.horizontal(|ui| {
+                let (t, c) = match (snap.obs_running, snap.obs_script) {
+                    (true, true) => ("OBS is running, the Polychrome script is connected", ACCENT),
+                    (true, false) => ("OBS is running, script not added", AMBER),
+                    (false, _) => ("OBS isn't running", MUTED),
+                };
+                dot(ui, c);
+                ui.label(RichText::new(t).color(c));
+            });
+            ui.label("OBS is supported through a script that you add in OBS once (Tools › Scripts › +). It uses OBS's built-in Lua, nothing else to install. While you record, the logo or Scroll Lock light of your keyboards pulses red. It turns amber when paused and purple while streaming.");
+            let script = crate::obs::script_path();
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(script.display().to_string()).monospace().size(12.0));
+                if ui.small_button("Copy path").clicked() {
+                    ui.ctx().copy_text(script.display().to_string());
+                    self.toast("Script path copied. Paste it in OBS's script file picker.", true);
+                }
+                if ui.small_button("Show in folder").clicked() {
+                    let _ = std::process::Command::new("explorer").arg(format!("/select,{}", script.display())).spawn();
+                }
+            });
+        });
+    }
+
     fn games_tab(&mut self, ctx: &egui::Context, snap: &Snapshot) {
         let rest = self.hub.lock().unwrap().rest_status.clone();
         egui::CentralPanel::default().frame(egui::Frame::new().inner_margin(page_margin(self.top_h, 22))).show(ctx, |ui| {
@@ -656,6 +761,8 @@ impl App {
                 });
 
                 self.system_chroma_section(ui);
+                self.wrappers_section(ui);
+                self.obs_section(ui, snap);
 
                 section(ui, "Native games, one at a time (bridge DLL)", |ui| {
                     ui.label("Most games load RzChromaSDK64.dll (or RzChromaSDK.dll). Polychrome ships a drop-in bridge DLL with the same name. Put it next to a game's .exe and that game's lighting comes here, even when the system-wide install above isn't used.");
@@ -733,7 +840,7 @@ impl App {
                 ui.set_max_width(820.0);
                 ui.label(RichText::new("Settings").size(22.0).strong().color(Color32::WHITE));
                 let mut st = self.settings.lock().unwrap().clone();
-                let before = format!("{:?}{:?}{:?}{:?}{:?}{:?}", st.animated_backdrop, st.close_to_tray, st.openrgb, st.openrgb_port, st.master_brightness, st.emulator);
+                let before = format!("{:?}{:?}{:?}{:?}{:?}", st.animated_backdrop, st.close_to_tray, st.openrgb, st.openrgb_port, st.master_brightness);
 
                 section(ui, "General", |ui| {
                     ui.checkbox(&mut st.close_to_tray, "Closing the window keeps Polychrome running in the tray");
@@ -755,17 +862,6 @@ impl App {
                     });
                 });
 
-                section(ui, "Chroma emulator", |ui| {
-                    ui.label("Test lighting on devices you don't own. The emulator window has a switch for each device type; devices you switch on show up in the device grid and get the same game and effect lighting a real one would.");
-                    ui.horizontal(|ui| {
-                        toggle(ui, &mut st.emulator);
-                        ui.label("Show the Chroma emulator window");
-                    });
-                    if !st.emulated.is_empty() {
-                        ui.label(RichText::new(format!("{} emulated device(s) on. Closing the window keeps them; switch them off in it to remove them.", st.emulated.len())).color(MUTED).size(12.5));
-                    }
-                });
-
                 section(ui, "Fans", |ui| {
                     ui.label("Temperatures and fans show up on the device grid next to their devices. Make fan curves there and drag their dots onto fans; one curve can drive any number of fans. Fans without a curve stay under BIOS control.");
                     self.fans_controls(ui);
@@ -775,7 +871,7 @@ impl App {
                 let mut ram: Option<bool> = None;
                 section(ui, "OpenRGB (graphics cards, RAM and more)", |ui| {
                     if bundled {
-                        ui.label("RAM sticks, graphics cards and hundreds of other devices come from OpenRGB, which is included with Polychrome and runs in the background with no window. Devices Polychrome drives itself (Razer, Aura USB, Kraken, Gravastar) are left out of it.");
+                        ui.label("RAM sticks, graphics cards and hundreds of other devices come from OpenRGB, which is included with Polychrome and runs in the background with no window. Devices Polychrome drives itself (Razer devices from OpenRazer's data, Aura USB, Kraken, Gravastar) are left out of it; only Razer devices OpenRazer doesn't support, such as newer headsets and speakers, come through OpenRGB.");
                     } else {
                         ui.label("RAM sticks and most graphics cards are lit over the SMBus/I²C bus, which needs a kernel driver. OpenRGB does that safely. Run it with its SDK server on, and its devices show up here.");
                     }
@@ -867,6 +963,10 @@ impl App {
                     }
                 }
 
+                self.panels.show(ui);
+
+                self.wifi.show(ui, bundled, st.openrgb);
+
                 section(ui, "Files", |ui| {
                     let dir = crate::settings::data_dir();
                     ui.label(RichText::new(format!("Settings and log: {}", dir.display())).monospace().size(12.0));
@@ -875,11 +975,10 @@ impl App {
                     }
                 });
 
-                if format!("{:?}{:?}{:?}{:?}{:?}{:?}", st.animated_backdrop, st.close_to_tray, st.openrgb, st.openrgb_port, st.master_brightness, st.emulator) != before {
+                if format!("{:?}{:?}{:?}{:?}{:?}", st.animated_backdrop, st.close_to_tray, st.openrgb, st.openrgb_port, st.master_brightness) != before {
                     let mut g = self.settings.lock().unwrap();
                     g.close_to_tray = st.close_to_tray;
                     g.animated_backdrop = st.animated_backdrop;
-                    g.emulator = st.emulator;
                     g.openrgb = st.openrgb;
                     g.openrgb_port = st.openrgb_port;
                     g.master_brightness = st.master_brightness;
@@ -1096,8 +1195,29 @@ impl App {
                 self.canvas.sel = vec![key.clone()];
                 self.settings.lock().unwrap().device(&key).hw = Some(crate::settings::HwFx { mode: "Color Shift".into(), speed: 0.5, colors: vec![[255, 0, 80], [0, 160, 255]], ..Default::default() });
             }
+            "kb-extras" => {
+                self.tab = Tab::Devices;
+                self.vdev.open = false;
+                let mut s = self.settings.lock().unwrap();
+                for id in ["razer:0287", "razer:028D", "razer:0226", "aurora:bloody_w60_features", "aurora:logitech_g502_features", "aurora:steelseries_qck_prism_features", "aurora:5led_headset", "aurora:corsair_sabre_features"] {
+                    if !s.emulated.iter().any(|e| e == id) {
+                        s.emulated.push(id.into());
+                    }
+                }
+            }
+            "kb-zoom" => {
+                let s = self.settings.lock().unwrap().clone();
+                let mut bb = None;
+                for d in snap.devices.iter().filter(|d| d.desc.key.starts_with("emu:razer:02") || d.desc.key.starts_with("emu:aurora:")) {
+                    bb = Some(crate::layout::union(bb, crate::layout::geom(&d.desc, &s.device_or_default(&d.desc.key)).bbox));
+                }
+                if let Some(b) = bb {
+                    let zoom = (900.0 / (b.2 - b.0)).min(560.0 / (b.3 - b.1));
+                    self.canvas.view = Some(canvas::View { offset: Vec2::new(20.0 - b.0 * zoom, 90.0 - b.1 * zoom), zoom });
+                }
+            }
             "emu-zoom" => {
-                self.settings.lock().unwrap().emulator = false;
+                self.vdev.open = false;
                 let s = self.settings.lock().unwrap().clone();
                 let mut bb = None;
                 for d in snap.devices.iter().filter(|d| ["emu:mouse", "emu:mousemat", "emu:headset", "emu:keypad", "emu:chromalink"].contains(&d.desc.key.as_str())) {
@@ -1336,9 +1456,51 @@ impl App {
                 self.tab = Tab::Devices;
                 self.selected = None;
                 self.canvas.sel.clear();
+                self.vdev = Default::default();
+                self.vdev.open = true;
                 let mut s = self.settings.lock().unwrap();
-                s.emulator = true;
-                s.emulated = crate::devices::demo::EMULATED.iter().map(|(id, _)| id.to_string()).collect();
+                s.emulated = crate::devices::demo::VIRTUAL.iter().map(|d| d.id.to_string()).collect();
+            }
+            "vdev-hardware" => {
+                self.vdev.view = virtual_ui::View::Hardware;
+            }
+            "vdev-search" => {
+                self.vdev.view = virtual_ui::View::Category("Mice");
+                self.vdev.search = "basilisk".into();
+            }
+            "vdev-screens" => {
+                self.tab = Tab::Devices;
+                self.vdev = Default::default();
+                self.vdev.open = true;
+                self.vdev.view = virtual_ui::View::Category("Screens");
+                let mut s = self.settings.lock().unwrap();
+                for id in ["screen:nzxt-kraken-elite-2024-screen", "screen:deepcool-ak620-digital", "orgb:Sony DualSense", "wifi:nanoleaf", "fusiongpu"] {
+                    if !s.emulated.iter().any(|e| e == id) {
+                        s.emulated.push(id.into());
+                    }
+                }
+            }
+            "vdev-gpus" => {
+                self.vdev.view = virtual_ui::View::Category("Graphics cards");
+            }
+            "settings-screens" => {
+                self.vdev.open = false;
+                self.tab = Tab::Settings;
+            }
+            "check-vdev-all" => {
+                use crate::devices::demo;
+                let views = crate::panels::views();
+                let screens: Vec<String> = views.iter().filter(|v| v.key.starts_with("panel:virtual:")).map(|v| format!("{} ({})", v.name, v.status)).collect();
+                let live: Vec<String> = self.snap.lock().unwrap().devices.iter().filter(|d| ["emu:orgb:", "emu:wifi:", "emu:fusiongpu"].iter().any(|p| d.desc.key.starts_with(p))).map(|d| format!("{} ({} LEDs)", d.desc.name, d.desc.leds.len())).collect();
+                let per_cat: Vec<String> = demo::CATEGORIES.iter().map(|c| format!("{c} {}", demo::hardware().iter().filter(|e| e.category == *c).count())).collect();
+                st.log.push(format!("check-vdev-all: {} catalogue devices [{}]; virtual screens {screens:?}; devices {live:?}", demo::hardware().len(), per_cat.join(", ")));
+            }
+            "check-vdev" => {
+                use crate::devices::demo;
+                let mice: Vec<_> = demo::hardware().iter().filter(|e| e.category == "Mice" && demo::matches(e, "basilisk")).collect();
+                let all = demo::hardware().iter().filter(|e| demo::matches(e, "basilisk")).count();
+                let shown = ctx.memory(|m| m.area_rect(egui::Id::new("new-virtual-device")).is_some());
+                st.log.push(format!("check-vdev: window shown {shown}, {} Basilisk mice of {all} Basilisk devices, {} catalogue devices", mice.len(), demo::hardware().len()));
             }
             "press" => {
                 crate::inputs::keys::inject((3, 3));
@@ -1481,6 +1643,10 @@ impl App {
                 }
             }
             "games" => self.tab = Tab::Games,
+            "games-wrappers" => {
+                self.tab = Tab::Games;
+                self.scroll_wrappers = true;
+            }
             "settings" => self.tab = Tab::Settings,
             shot => {
                 st.pending = Some(shot.trim_start_matches("shot:").to_string());

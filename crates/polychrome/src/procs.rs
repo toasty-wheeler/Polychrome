@@ -104,3 +104,68 @@ pub fn fan_control_running() -> bool {
         .iter()
         .any(|p| p == "fancontrol.exe" || p == "fancontrol.service.exe")
 }
+
+/// Exe name of a running process, without opening it (works for
+/// anti-cheat protected games too).
+pub fn name_of_pid(pid: u32) -> Option<String> {
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == INVALID_HANDLE_VALUE {
+            return None;
+        }
+        let mut e: PROCESSENTRY32W = std::mem::zeroed();
+        e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut found = None;
+        if Process32FirstW(snap, &mut e) != 0 {
+            loop {
+                if e.th32ProcessID == pid {
+                    let n = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
+                    found = Some(String::from_utf16_lossy(&e.szExeFile[..n]));
+                    break;
+                }
+                if Process32NextW(snap, &mut e) == 0 {
+                    break;
+                }
+            }
+        }
+        CloseHandle(snap);
+        found
+    }
+}
+
+/// Process owning the local IPv4 TCP endpoint on `port` (a loopback client).
+pub fn pid_of_tcp_port(port: u16) -> Option<u32> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{
+        GetExtendedTcpTable, MIB_TCPROW_OWNER_PID, MIB_TCPTABLE_OWNER_PID, TCP_TABLE_OWNER_PID_CONNECTIONS,
+    };
+    const AF_INET: u32 = 2;
+    let mut size = 0u32;
+    unsafe {
+        GetExtendedTcpTable(std::ptr::null_mut(), &mut size, 0, AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS, 0);
+        // Room for a few connections opening meanwhile; u32 keeps it aligned.
+        let mut buf = vec![0u32; size as usize / 4 + 64];
+        size = (buf.len() * 4) as u32;
+        if GetExtendedTcpTable(buf.as_mut_ptr().cast(), &mut size, 0, AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS, 0) != 0 {
+            return None;
+        }
+        let table = &*(buf.as_ptr() as *const MIB_TCPTABLE_OWNER_PID);
+        let rows: &[MIB_TCPROW_OWNER_PID] =
+            std::slice::from_raw_parts(table.table.as_ptr(), table.dwNumEntries as usize);
+        rows.iter()
+            .find(|r| u16::from_be((r.dwLocalPort & 0xFFFF) as u16) == port)
+            .map(|r| r.dwOwningPid)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn loopback_client_is_us() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let c = std::net::TcpStream::connect(l.local_addr().unwrap()).unwrap();
+        let port = c.local_addr().unwrap().port();
+        assert_eq!(super::pid_of_tcp_port(port), Some(std::process::id()));
+        let name = super::name_of_pid(std::process::id()).unwrap().to_lowercase();
+        assert!(name.starts_with("polychrome"), "{name}");
+    }
+}

@@ -5,13 +5,18 @@
 mod devices;
 mod effects;
 mod engine;
+mod obs;
+mod ohm;
 mod fans;
 mod games;
+mod ghub;
 mod gpu_stats;
 mod inputs;
 mod layout;
 mod logbuf;
 mod openrgb_host;
+mod openrgb_server;
+mod panels;
 mod procs;
 mod prof;
 mod readings;
@@ -23,6 +28,7 @@ mod settings;
 mod system_chroma;
 mod tray;
 mod ui;
+mod wifi_lights;
 
 use chroma_types::{BRIDGE_PORT, REST_PORT};
 use eframe::egui;
@@ -85,6 +91,7 @@ fn main() -> eframe::Result {
     let start_hidden = args.iter().any(|a| a == "--tray");
     let selftest = std::env::var_os("POLYCHROME_SELFTEST").map(std::path::PathBuf::from);
     let demo = selftest.is_some() || std::env::var_os("POLYCHROME_DEMO").is_some();
+    panels::start(demo);
     if selftest.is_some() {
         unsafe { windows_sys::Win32::System::Diagnostics::Debug::SetErrorMode(0x8003) };
     }
@@ -102,6 +109,8 @@ fn main() -> eframe::Result {
 
     sdk::start_rest(hub.clone(), env_port("POLYCHROME_REST_PORT", REST_PORT));
     sdk::start_bridge(hub.clone(), env_port("POLYCHROME_BRIDGE_PORT", BRIDGE_PORT));
+    ghub::start(hub.clone(), env_port("POLYCHROME_GHUB_PORT", ghub::AGENT_PORT));
+    openrgb_server::start(hub.clone(), env_port("POLYCHROME_ORGB_SERVER_PORT", openrgb_server::PORT));
     if selftest.is_some() {
         // A fake game so the screenshots show game lighting.
         let mut h = hub.lock().unwrap();
@@ -206,7 +215,12 @@ fn main() -> eframe::Result {
                         (223, "hwmodes"),
                         (237, "shot:hwmodes"),
                         (238, "emulator"),
-                        (262, "shot:emulator"),
+                        (246, "shot:emulator"),
+                        (247, "vdev-hardware"),
+                        (252, "shot:vdev-hardware"),
+                        (253, "vdev-search"),
+                        (260, "check-vdev"),
+                        (262, "shot:vdev-search"),
                         (263, "emu-zoom"),
                         (275, "shot:emulated-closeup"),
                         (276, "fan-graph"),
@@ -248,6 +262,18 @@ fn main() -> eframe::Result {
                         (416, "shot:ambilight"),
                         (417, "ambilight-edges"),
                         (421, "shot:ambilight-edges"),
+                        (422, "vdev-screens"),
+                        (430, "shot:vdev-screens"),
+                        (431, "vdev-gpus"),
+                        (436, "shot:vdev-gpus"),
+                        (437, "settings-screens"),
+                        (452, "check-vdev-all"),
+                        (454, "shot:settings-screens"),
+                        (455, "kb-extras"),
+                        (465, "kb-zoom"),
+                        (475, "shot:kb-extras"),
+                        (476, "games-wrappers"),
+                        (486, "shot:games-wrappers"),
                     ],
                 }
             });
@@ -266,6 +292,9 @@ fn main() -> eframe::Result {
                 selftest,
                 _tray: tray_icon,
                 sys_status: None,
+                wrap_status: None,
+                obs_hint_closed: false,
+                scroll_wrappers: false,
                 sys_job: None,
                 orgb_task: None,
                 orgb_job: None,
@@ -273,9 +302,13 @@ fn main() -> eframe::Result {
                 history: Default::default(),
                 screens: ui::screens_ui::ScreenUi::new(demo),
                 top_h: 60.0,
+                wifi: Default::default(),
+                vdev: Default::default(),
+                panels: Default::default(),
             }))
         }),
     );
+    panels::stop_all();
     openrgb_host::stop();
     sensors::stop();
     r

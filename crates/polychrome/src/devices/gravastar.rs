@@ -9,12 +9,13 @@
 //! Modes: 0 off, 1/4/5 colour cycling, 2 breathing, 3 static, 6 multicolour static.
 //!
 //! That memory is the mouse's EEPROM, so this driver only writes when the
-//! effect actually changes and rate-limits game colours.
+//! effect actually changes, and live colours go through `saved::WriteBudget`.
 
+use super::saved::{self, WriteBudget};
 use super::{DeviceDesc, Driver, Hint, Led, Output};
 use chroma_types::{ChromaKind, Rgb};
 use hidapi::{HidApi, HidDevice};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub const VID: u16 = 0x3554;
 const REPORT_ID: u8 = 8;
@@ -31,6 +32,7 @@ pub struct Gravastar {
     dev: HidDevice,
     last: Option<[u8; 6]>,
     on: Option<bool>,
+    budget: WriteBudget,
 }
 
 fn report(cmd: u8, addr: u16, data: &[u8]) -> [u8; 17] {
@@ -122,48 +124,48 @@ impl Driver for Gravastar {
         // Colours arrive with brightness applied; send them at full colour and
         // let the mouse's own brightness setting carry the level instead.
         let level = (out.brightness * 9.0).round() as u8;
-        let unscale = |c: Rgb| {
-            if out.brightness <= 0.01 {
-                c
-            } else {
-                let f = 1.0 / out.brightness;
-                Rgb::new(
-                    (c.r as f32 * f).min(255.0) as u8,
-                    (c.g as f32 * f).min(255.0) as u8,
-                    (c.b as f32 * f).min(255.0) as u8,
-                )
-            }
-        };
-        match &out.hint {
+        let unscale = |c: Rgb| saved::unscale(c, out.brightness);
+        let r = match &out.hint {
             Hint::Off => self.set_on(false),
-            Hint::Static(c) => {
-                self.set_on(true)?;
-                self.set_light(MODE_STATIC, unscale(*c), 0, level)
-            }
+            Hint::Static(c) => self.set_on(true).and_then(|_| self.set_light(MODE_STATIC, unscale(*c), 0, level)),
             Hint::Breathing(c, speed) => {
-                self.set_on(true)?;
-                self.set_light(MODE_BREATHING, unscale(*c), speed_level(*speed), level)
+                self.set_on(true).and_then(|_| self.set_light(MODE_BREATHING, unscale(*c), speed_level(*speed), level))
             }
             Hint::Spectrum(speed) => {
-                self.set_on(true)?;
-                self.set_light(MODE_CYCLE, Rgb::new(255, 0, 0), speed_level(*speed), level)
+                self.set_on(true).and_then(|_| self.set_light(MODE_CYCLE, Rgb::new(255, 0, 0), speed_level(*speed), level))
             }
             Hint::Frame | Hint::Hardware { .. } => {
-                // Games / per-LED effects: show the frame's colour statically.
+                // Games / animated effects: one colour, when it settles.
                 let c = out.colors.first().copied().unwrap_or_default();
+                let Some(q) = self.budget.frame(&[c], Instant::now()) else {
+                    return Ok(());
+                };
+                let c = q[0];
                 if c == Rgb::BLACK {
                     return self.set_on(false);
                 }
                 self.set_on(true)?;
-                // Coarsen the colour so tiny changes don't cause writes.
-                let q = |v: u8| (v / 16) * 17;
-                self.set_light(MODE_STATIC, Rgb::new(q(c.r), q(c.g), q(c.b)), 0, 9)
+                return self.set_light(MODE_STATIC, c, 0, 9);
             }
+        };
+        if r.is_ok() {
+            self.budget.effect_written(Instant::now());
         }
+        r
+    }
+
+    fn pending(&self) -> bool {
+        self.budget.pending()
+    }
+
+    fn resumed(&mut self) {
+        self.last = None;
+        self.on = None;
+        self.budget.forget();
     }
 
     fn min_interval(&self) -> Duration {
-        Duration::from_millis(1500)
+        saved::MIN_INTERVAL
     }
 
     fn hint_driven(&self) -> bool {
@@ -177,7 +179,7 @@ impl Driver for Gravastar {
 
 fn speed_level(speed: f32) -> u8 {
     // Polychrome speed 0.1..3.0 -> mouse 0..9
-    ((speed.clamp(0.1, 3.0) - 0.1) / 2.9 * 9.0).round() as u8
+    (saved::speed01(speed) * 9.0).round() as u8
 }
 
 pub fn scan(api: &HidApi) -> Vec<(String, std::ffi::CString)> {
@@ -202,6 +204,7 @@ pub fn open(
         dev,
         last: None,
         on: None,
+        budget: WriteBudget::default(),
     };
     // Reading the light block proves this is a Gravastar-protocol mouse.
     let block = g.read_light()?;
@@ -223,7 +226,7 @@ pub fn open(
         firmware: None,
         serial: None,
         notes: vec![
-            "Uses the mouse's built-in effects. Game colours update at most every 1.5 s, because each change is written to the mouse's memory.".into(),
+            saved::NOTE.into(),
             "Works through the 2.4 GHz receiver. Over Bluetooth the mouse can't be reached.".into(),
         ],
     };

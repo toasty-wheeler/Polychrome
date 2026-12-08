@@ -84,6 +84,39 @@ fn lock() -> std::sync::MutexGuard<'static, State> {
     state().lock().unwrap_or_else(|e| e.into_inner())
 }
 
+mod corsair;
+use chroma_types::keys;
+mod lightfx;
+mod logitech;
+
+/// Send frames from one of the other SDK wrappers.
+pub(crate) fn push(list: Vec<(ChromaKind, Frame)>) {
+    lock().apply(list);
+}
+
+/// Hand every device this app lit back to the user's lighting.
+pub(crate) fn release_all() {
+    let mut s = lock();
+    let kinds: Vec<ChromaKind> = s.current.keys().copied().collect();
+    s.apply(kinds.into_iter().map(|k| (k, Frame::Release)).collect());
+}
+
+/// Tag the app name with the SDK it uses ("game (LightSync)"), before the
+/// first frame goes out.
+pub(crate) fn set_api(api: &str) {
+    let mut s = lock();
+    if s.conn.is_none() && !s.title.ends_with(')') {
+        s.title = format!("{} ({api})", s.title);
+    }
+}
+
+pub(crate) fn set_title(name: &str) {
+    let mut s = lock();
+    if s.conn.is_none() && !name.trim().is_empty() {
+        s.title = name.trim().to_string();
+    }
+}
+
 impl State {
     fn connect(&mut self) -> bool {
         if self.conn.is_some() {

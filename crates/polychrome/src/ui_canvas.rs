@@ -1123,6 +1123,18 @@ let _s = crate::prof::scope("canvas: screen previews");
                 self.new_curve_at(to_world(view, rect, fit_area.center()));
             }
         }
+        // ---- New virtual device: next to New curve ----
+        if edit_idx.is_none() {
+            let x = if fans_now.hide_nodes { 24.0 } else { 24.0 + 124.0 + 10.0 };
+            let r = Rect::from_min_size(Pos2::new(rect.left() + x, self.top_h + 8.0), Vec2::new(184.0, 30.0));
+            painter.add(glass::shape(r, glass::Glass::card(15.0)));
+            let b = ui
+                .put(r, egui::Button::new(RichText::new("+  New virtual device").color(Color32::WHITE)).frame(false))
+                .on_hover_text("Add a device you don't own to the grid, to test games and effects on it");
+            if b.clicked() {
+                self.vdev.open = true;
+            }
+        }
 
         // ---- LED selection bar and hints ----
         if let Some(ei) = edit_idx {

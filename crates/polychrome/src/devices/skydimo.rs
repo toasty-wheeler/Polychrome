@@ -156,6 +156,15 @@ fn model_id(name: &str) -> String {
     s.trim().to_ascii_uppercase()
 }
 
+/// Every model with a fixed layout (for virtual devices).
+pub fn models() -> impl Iterator<Item = (&'static str, StripLayout)> {
+    MODELS.iter().map(|(id, shape, runs)| {
+        let mut r = [0; 4];
+        r[..runs.len()].copy_from_slice(runs);
+        (*id, StripLayout { shape: *shape, runs: r })
+    })
+}
+
 /// The fixed layout of a model, if it has one.
 pub fn fixed_layout(name: &str) -> Option<StripLayout> {
     let id = model_id(name);

@@ -43,6 +43,10 @@ pub struct Hub {
     next_id: u64,
     pub rest_status: ServerStatus,
     pub bridge_status: ServerStatus,
+    /// The G HUB stand-in (Logitech LED SDK games), see `ghub`.
+    pub ghub_status: ServerStatus,
+    /// The OpenRGB SDK server (OpenRGB clients driving Polychrome), see `openrgb_server`.
+    pub orgb_server_status: ServerStatus,
     tick: u64,
 }
 
@@ -447,7 +451,7 @@ fn single_or_many(body: &Value, results: Vec<Value>) -> (u16, Value) {
     }
 }
 
-fn new_uuid() -> String {
+pub(crate) fn new_uuid() -> String {
     use std::hash::{BuildHasher, Hasher};
     let mut a = std::collections::hash_map::RandomState::new().build_hasher();
     a.write_u128(Instant::now().elapsed().as_nanos());

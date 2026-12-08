@@ -6,6 +6,9 @@
 //! Colours are Windows `COLORREF` values (`0x00BBGGRR`) everywhere, exactly as
 //! the Chroma SDK uses them.
 
+pub mod keys;
+pub mod logi;
+
 use std::io::{self, Read, Write};
 
 /// TCP port (loopback only) the app listens on for the bridge DLL.

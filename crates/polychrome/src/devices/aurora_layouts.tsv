@@ -1,0 +1,158 @@
+1led_headset	Headsets	Headset, 1 LED (Aurora generic)	Headset	0.00	0.00	1.33	1.33
+2led_headset	Headsets	Headset, 2 LEDs (Aurora generic)	Headset 1	0.00	0.00	1.33	1.33
+2led_headset	Headsets	Headset, 2 LEDs (Aurora generic)	Headset 2	2.00	0.00	1.33	1.33
+2zone_1logo_mousepad	Mousemats	Mousepad, 2 zones + logo (Aurora generic)	LED 1	4.28	0.00	1.87	0.53
+2zone_1logo_mousepad	Mousemats	Mousepad, 2 zones + logo (Aurora generic)	LED 2	6.17	0.00	0.53	5.60
+2zone_1logo_mousepad	Mousemats	Mousepad, 2 zones + logo (Aurora generic)	LED 3	0.00	0.00	0.53	5.60
+4led_headset	Headsets	Headset, 4 LEDs (Aurora generic)	Headset 1	0.00	0.00	1.33	1.33
+4led_headset	Headsets	Headset, 4 LEDs (Aurora generic)	Headset 2	2.00	0.00	1.33	1.33
+4led_headset	Headsets	Headset, 4 LEDs (Aurora generic)	Headset 3	0.00	1.67	1.33	1.33
+4led_headset	Headsets	Headset, 4 LEDs (Aurora generic)	Headset 4	2.00	1.67	1.33	1.33
+5led_headset	Headsets	Headset, 5 LEDs (Aurora generic)	Headset 1	0.00	0.00	1.33	1.33
+5led_headset	Headsets	Headset, 5 LEDs (Aurora generic)	Headset 2	2.00	0.00	1.33	1.33
+5led_headset	Headsets	Headset, 5 LEDs (Aurora generic)	Headset 3	0.00	1.67	1.33	1.33
+5led_headset	Headsets	Headset, 5 LEDs (Aurora generic)	Headset 4	2.00	1.67	1.33	1.33
+5led_headset	Headsets	Headset, 5 LEDs (Aurora generic)	Headset 5	1.00	3.33	1.33	1.33
+asus_pugio_features	Mice	ASUS ROG Pugio	Scroll Wheel	1.88	0.00	0.47	1.37
+asus_pugio_features	Mice	ASUS ROG Pugio	Bottom Light	0.00	3.58	4.28	3.43
+asus_pugio_features	Mice	ASUS ROG Pugio	Logo	1.38	5.50	1.53	0.80
+bloody_mp-50rs	Mousemats	Bloody MP-50RS	1	3.70	5.07	2.10	0.53
+bloody_mp-50rs	Mousemats	Bloody MP-50RS	2	5.83	3.73	1.60	1.87
+bloody_mp-50rs	Mousemats	Bloody MP-50RS	3	6.90	1.87	0.53	1.87
+bloody_mp-50rs	Mousemats	Bloody MP-50RS	4	5.83	0.00	1.60	1.87
+bloody_mp-50rs	Mousemats	Bloody MP-50RS	5	3.70	0.00	2.10	0.53
+bloody_mp-50rs	Mousemats	Bloody MP-50RS	6	1.63	0.00	2.10	0.53
+bloody_mp-50rs	Mousemats	Bloody MP-50RS	7	0.00	0.00	1.60	1.87
+bloody_mp-50rs	Mousemats	Bloody MP-50RS	8	0.00	1.87	0.53	1.87
+bloody_mp-50rs	Mousemats	Bloody MP-50RS	9	0.00	3.73	1.60	1.87
+bloody_mp-50rs	Mousemats	Bloody MP-50RS	10	1.63	5.07	2.10	0.53
+bloody_w60_features	Mice	Bloody W60	Scroll Wheel	2.40	0.00	0.27	0.67
+bloody_w60_features	Mice	Bloody W60	Peripheral Logo	1.80	3.97	1.27	1.30
+bloody_w60_features	Mice	Bloody W60	Left Side 1	0.40	1.93	0.50	1.33
+bloody_w60_features	Mice	Bloody W60	Left Side 2	0.70	2.90	0.33	1.00
+bloody_w60_features	Mice	Bloody W60	Left Side 3	1.00	3.00	0.27	0.77
+bloody_w60_features	Mice	Bloody W60	Mid 1	1.30	2.87	1.33	0.53
+bloody_w60_features	Mice	Bloody W60	Mid 2	1.93	2.53	1.67	0.40
+bloody_w60_features	Mice	Bloody W60	Mid 3	2.97	2.17	1.33	0.47
+bloody_w60_features	Mice	Bloody W60	Bottom 1	0.00	4.13	1.27	1.67
+bloody_w60_features	Mice	Bloody W60	Bottom 2	1.03	5.57	1.20	0.60
+bloody_w60_features	Mice	Bloody W60	Bottom 3	2.10	5.53	1.20	0.63
+bloody_w60_features	Mice	Bloody W60	Bottom 4	3.30	3.93	0.73	1.93
+chroma	Headsets	Chroma headset, 5 zones (Aurora generic)	CL1	0.67	2.67	1.00	1.00
+chroma	Headsets	Chroma headset, 5 zones (Aurora generic)	CL2	0.00	1.33	1.00	1.00
+chroma	Headsets	Chroma headset, 5 zones (Aurora generic)	CL3	1.33	1.33	1.00	1.00
+chroma	Headsets	Chroma headset, 5 zones (Aurora generic)	CL4	0.00	0.00	1.00	1.00
+chroma	Headsets	Chroma headset, 5 zones (Aurora generic)	CL5	1.33	0.00	1.00	1.00
+clevo_touchpad_features	Mice	Clevo laptop touchpad	TOUCHPAD	0.00	0.00	6.93	1.00
+corsair_katar_features	Mice	Corsair Katar	Logo	0.00	0.00	1.17	0.73
+corsair_m65_features	Mice	Corsair M65	Logo	0.00	4.87	0.90	0.90
+corsair_m65_features	Mice	Corsair M65	Scroll Wheel	0.13	0.00	0.70	2.00
+corsair_sabre_features	Mice	Corsair Sabre	Logo	1.23	5.60	0.97	0.93
+corsair_sabre_features	Mice	Corsair Sabre	Scroll Wheel	1.47	1.20	0.67	1.23
+corsair_sabre_features	Mice	Corsair Sabre	Front Lights	0.00	0.00	1.37	1.07
+generic_mousepad	Mousemats	Mousepad, 15-LED edge (Aurora generic)	LED 1	0.00	0.00	0.33	1.12
+generic_mousepad	Mousemats	Mousepad, 15-LED edge (Aurora generic)	LED 2	0.00	1.12	0.33	1.12
+generic_mousepad	Mousemats	Mousepad, 15-LED edge (Aurora generic)	LED 3	0.00	2.24	0.33	1.12
+generic_mousepad	Mousemats	Mousepad, 15-LED edge (Aurora generic)	LED 4	0.00	3.36	0.33	1.12
+generic_mousepad	Mousemats	Mousepad, 15-LED edge (Aurora generic)	LED 5	0.00	4.48	0.33	1.12
+generic_mousepad	Mousemats	Mousepad, 15-LED edge (Aurora generic)	LED 6	0.33	5.60	1.33	0.33
+generic_mousepad	Mousemats	Mousepad, 15-LED edge (Aurora generic)	LED 7	1.67	5.60	1.33	0.33
+generic_mousepad	Mousemats	Mousepad, 15-LED edge (Aurora generic)	LED 8	3.00	5.60	1.33	0.33
+generic_mousepad	Mousemats	Mousepad, 15-LED edge (Aurora generic)	LED 9	4.33	5.60	1.33	0.33
+generic_mousepad	Mousemats	Mousepad, 15-LED edge (Aurora generic)	LED 10	5.67	5.60	1.33	0.33
+generic_mousepad	Mousemats	Mousepad, 15-LED edge (Aurora generic)	LED 11	7.00	4.48	0.33	1.12
+generic_mousepad	Mousemats	Mousepad, 15-LED edge (Aurora generic)	LED 12	7.00	3.36	0.33	1.12
+generic_mousepad	Mousemats	Mousepad, 15-LED edge (Aurora generic)	LED 13	7.00	2.24	0.33	1.12
+generic_mousepad	Mousemats	Mousepad, 15-LED edge (Aurora generic)	LED 14	7.00	1.12	0.33	1.12
+generic_mousepad	Mousemats	Mousepad, 15-LED edge (Aurora generic)	LED 15	7.00	0.00	0.33	1.12
+generic_openrgb_mouse	Mice	Mouse, logo + scroll + sides (Aurora generic)	Scroll Wheel	0.00	0.00	1.27	1.30
+generic_openrgb_mouse	Mice	Mouse, logo + scroll + sides (Aurora generic)	Logo	0.00	3.97	1.27	1.30
+generic_peripheral	Mice	Mouse, 1 zone (Aurora generic)	Mouse/
+Headset	0.00	0.00	3.00	3.00
+logitech_g102_features	Mice	Logitech G102 / G203 Prodigy	Logo	0.00	0.00	3.67	2.40
+logitech_g102_lightsync_features	Mice	Logitech G102 / G203 Lightsync	Left Part of Logo	0.00	0.00	1.20	2.40
+logitech_g102_lightsync_features	Mice	Logitech G102 / G203 Lightsync	Middle Part of Logo	1.20	0.00	1.23	2.40
+logitech_g102_lightsync_features	Mice	Logitech G102 / G203 Lightsync	Right Part of Logo	2.47	0.00	1.20	2.40
+logitech_g502_features	Mice	Logitech G502	Logo	0.67	1.23	0.73	0.80
+logitech_g502_features	Mice	Logitech G502	DPI	0.00	0.00	0.37	0.87
+logitech_g900_features	Mice	Logitech G900 / G903	Logo	0.00	1.87	0.73	0.80
+logitech_g900_features	Mice	Logitech G900 / G903	DPI	0.17	0.00	0.50	0.47
+omen_outpost_plus_photon_features	Mousemats	HP OMEN Outpost + Photon	Mouse Pad Logo	3.33	0.00	1.00	1.00
+omen_outpost_plus_photon_features	Mousemats	HP OMEN Outpost + Photon	Mouse Logo	3.33	4.83	1.00	1.00
+omen_outpost_plus_photon_features	Mousemats	HP OMEN Outpost + Photon	Scroll Wheel	3.70	2.60	0.27	0.80
+omen_outpost_plus_photon_features	Mousemats	HP OMEN Outpost + Photon	LED 4	0.00	1.60	0.23	1.19
+omen_outpost_plus_photon_features	Mousemats	HP OMEN Outpost + Photon	LED 5	0.00	2.79	0.23	1.12
+omen_outpost_plus_photon_features	Mousemats	HP OMEN Outpost + Photon	LED 6	0.00	3.91	0.23	1.12
+omen_outpost_plus_photon_features	Mousemats	HP OMEN Outpost + Photon	LED 7	0.00	5.03	0.23	1.12
+omen_outpost_plus_photon_features	Mousemats	HP OMEN Outpost + Photon	LED 8	0.00	6.15	0.23	1.12
+omen_outpost_plus_photon_features	Mousemats	HP OMEN Outpost + Photon	LED 9	0.15	7.20	1.84	0.23
+omen_outpost_plus_photon_features	Mousemats	HP OMEN Outpost + Photon	LED 10	1.99	7.20	1.84	0.23
+omen_outpost_plus_photon_features	Mousemats	HP OMEN Outpost + Photon	LED 11	3.83	7.20	1.84	0.23
+omen_outpost_plus_photon_features	Mousemats	HP OMEN Outpost + Photon	LED 12	5.67	7.20	1.84	0.23
+omen_outpost_plus_photon_features	Mousemats	HP OMEN Outpost + Photon	LED 13	7.42	6.15	0.23	1.12
+omen_outpost_plus_photon_features	Mousemats	HP OMEN Outpost + Photon	LED 14	7.42	5.03	0.23	1.12
+omen_outpost_plus_photon_features	Mousemats	HP OMEN Outpost + Photon	LED 15	7.42	3.91	0.23	1.12
+omen_outpost_plus_photon_features	Mousemats	HP OMEN Outpost + Photon	LED 16	7.42	2.79	0.23	1.12
+omen_outpost_plus_photon_features	Mousemats	HP OMEN Outpost + Photon	LED 17	7.40	1.60	0.23	1.19
+omen_photon_features	Mice	HP OMEN Photon	Logo	0.00	4.53	1.33	1.33
+omen_photon_features	Mice	HP OMEN Photon	Scroll Wheel	0.37	0.00	0.57	1.43
+omen_vector_essentials_features	Mice	HP OMEN Vector Essentials	Logo	0.00	0.00	0.93	0.77
+omen_vector_features	Mice	HP OMEN Vector	Logo	0.00	4.63	0.93	0.77
+omen_vector_features	Mice	HP OMEN Vector	Scroll Wheel	0.23	0.00	0.47	1.07
+razer_19_leds	Mousemats	Mousepad, 19-LED edge (Aurora generic)	LED 1	0.00	0.33	0.33	1.12
+razer_19_leds	Mousemats	Mousepad, 19-LED edge (Aurora generic)	LED 2	0.00	1.45	0.33	1.12
+razer_19_leds	Mousemats	Mousepad, 19-LED edge (Aurora generic)	LED 3	0.00	2.57	0.33	1.12
+razer_19_leds	Mousemats	Mousepad, 19-LED edge (Aurora generic)	LED 4	0.00	3.69	0.33	1.12
+razer_19_leds	Mousemats	Mousepad, 19-LED edge (Aurora generic)	LED 5	0.00	4.81	0.33	1.12
+razer_19_leds	Mousemats	Mousepad, 19-LED edge (Aurora generic)	LED 6	0.33	5.93	1.33	0.33
+razer_19_leds	Mousemats	Mousepad, 19-LED edge (Aurora generic)	LED 7	1.67	5.93	1.33	0.33
+razer_19_leds	Mousemats	Mousepad, 19-LED edge (Aurora generic)	LED 8	3.00	5.93	1.33	0.33
+razer_19_leds	Mousemats	Mousepad, 19-LED edge (Aurora generic)	LED 9	4.33	5.93	1.33	0.33
+razer_19_leds	Mousemats	Mousepad, 19-LED edge (Aurora generic)	LED 10	5.67	5.93	1.33	0.33
+razer_19_leds	Mousemats	Mousepad, 19-LED edge (Aurora generic)	LED 11	7.00	4.82	0.33	1.12
+razer_19_leds	Mousemats	Mousepad, 19-LED edge (Aurora generic)	LED 12	7.00	3.69	0.33	1.12
+razer_19_leds	Mousemats	Mousepad, 19-LED edge (Aurora generic)	LED 13	7.00	2.57	0.33	1.12
+razer_19_leds	Mousemats	Mousepad, 19-LED edge (Aurora generic)	LED 14	7.00	1.45	0.33	1.12
+razer_19_leds	Mousemats	Mousepad, 19-LED edge (Aurora generic)	LED 15	7.00	0.33	0.33	1.12
+razer_19_leds	Mousemats	Mousepad, 19-LED edge (Aurora generic)	LED 16	1.67	0.00	1.33	0.33
+razer_19_leds	Mousemats	Mousepad, 19-LED edge (Aurora generic)	LED 17	3.00	0.00	1.33	0.33
+razer_19_leds	Mousemats	Mousepad, 19-LED edge (Aurora generic)	LED 18	4.33	0.00	1.33	0.33
+razer_19_leds	Mousemats	Mousepad, 19-LED edge (Aurora generic)	LED 19	5.67	0.00	1.33	0.33
+razer_mamba_te_features	Mice	Razer Mamba Tournament Edition	Scroll Wheel	1.70	0.00	0.53	1.27
+razer_mamba_te_features	Mice	Razer Mamba Tournament Edition	Peripheral Logo	1.27	4.47	1.27	1.30
+razer_mamba_te_features	Mice	Razer Mamba Tournament Edition	Left Side 1	0.00	0.60	0.20	0.73
+razer_mamba_te_features	Mice	Razer Mamba Tournament Edition	Right Side 1	3.80	0.67	0.20	0.67
+razer_mamba_te_features	Mice	Razer Mamba Tournament Edition	Left Side 2	0.03	1.30	0.33	0.80
+razer_mamba_te_features	Mice	Razer Mamba Tournament Edition	Right Side 2	3.67	1.30	0.23	0.80
+razer_mamba_te_features	Mice	Razer Mamba Tournament Edition	Left Side 3	0.23	2.07	0.27	0.77
+razer_mamba_te_features	Mice	Razer Mamba Tournament Edition	Right Side 3	3.63	2.07	0.20	0.77
+razer_mamba_te_features	Mice	Razer Mamba Tournament Edition	Left Side 4	0.33	2.83	0.20	0.80
+razer_mamba_te_features	Mice	Razer Mamba Tournament Edition	Right Side 4	3.63	2.83	0.20	0.80
+razer_mamba_te_features	Mice	Razer Mamba Tournament Edition	Left Side 5	0.23	3.63	0.27	0.77
+razer_mamba_te_features	Mice	Razer Mamba Tournament Edition	Right Side 5	3.67	3.63	0.23	0.77
+razer_mamba_te_features	Mice	Razer Mamba Tournament Edition	Left Side 6	0.13	4.37	0.23	0.77
+razer_mamba_te_features	Mice	Razer Mamba Tournament Edition	Right Side 6	3.70	4.37	0.20	0.77
+razer_mamba_te_features	Mice	Razer Mamba Tournament Edition	Left Side 7	0.13	5.10	0.30	0.80
+razer_mamba_te_features	Mice	Razer Mamba Tournament Edition	Right Side 7	3.50	5.07	0.33	0.77
+razer_naga_pro_features	Mice	Razer Naga Pro	Scroll Wheel	1.70	0.00	0.53	1.27
+razer_naga_pro_features	Mice	Razer Naga Pro	Peripheral Logo	1.27	4.47	1.27	1.30
+razer_naga_pro_features	Mice	Razer Naga Pro	Peripheral 12 Button Side Plate	0.00	1.80	0.40	2.57
+roccat_kone_pure_features	Mice	ROCCAT Kone Pure	Logo	0.00	0.00	2.20	1.97
+steelseries_qck_2zone_features	Mousemats	SteelSeries QcK Prism, 2 zones	LED 1	0.00	0.00	0.53	5.60
+steelseries_qck_2zone_features	Mousemats	SteelSeries QcK Prism, 2 zones	LED 2	6.17	0.00	0.53	5.60
+steelseries_qck_prism_features	Mousemats	SteelSeries QcK Prism, 12 zones	LED 1	0.00	1.87	0.53	1.87
+steelseries_qck_prism_features	Mousemats	SteelSeries QcK Prism, 12 zones	LED 2	0.00	3.73	0.53	1.87
+steelseries_qck_prism_features	Mousemats	SteelSeries QcK Prism, 12 zones	LED 3	0.55	5.07	1.87	0.53
+steelseries_qck_prism_features	Mousemats	SteelSeries QcK Prism, 12 zones	LED 4	2.42	5.07	1.87	0.53
+steelseries_qck_prism_features	Mousemats	SteelSeries QcK Prism, 12 zones	LED 5	4.28	5.07	1.87	0.53
+steelseries_qck_prism_features	Mousemats	SteelSeries QcK Prism, 12 zones	LED 6	6.17	3.73	0.53	1.87
+steelseries_qck_prism_features	Mousemats	SteelSeries QcK Prism, 12 zones	LED 7	6.17	1.87	0.53	1.87
+steelseries_qck_prism_features	Mousemats	SteelSeries QcK Prism, 12 zones	LED 8	6.17	0.00	0.53	1.87
+steelseries_qck_prism_features	Mousemats	SteelSeries QcK Prism, 12 zones	LED 9	4.28	0.00	1.87	0.53
+steelseries_qck_prism_features	Mousemats	SteelSeries QcK Prism, 12 zones	LED 10	2.42	0.00	1.87	0.53
+steelseries_qck_prism_features	Mousemats	SteelSeries QcK Prism, 12 zones	LED 11	0.55	0.00	1.87	0.53
+steelseries_qck_prism_features	Mousemats	SteelSeries QcK Prism, 12 zones	LED 12	0.00	0.00	0.53	1.87
+steelseries_rival_300_features	Mice	SteelSeries Rival 300	Logo	0.00	4.47	1.33	1.33
+steelseries_rival_300_features	Mice	SteelSeries Rival 300	Scroll Wheel	0.40	0.00	0.53	1.03
+steelseries_rival_300_hp_omen_edition_features	Mice	SteelSeries Rival 300 HP OMEN	Logo	0.00	4.47	1.33	1.33
+steelseries_rival_300_hp_omen_edition_features	Mice	SteelSeries Rival 300 HP OMEN	Scroll Wheel	0.40	0.00	0.53	1.03

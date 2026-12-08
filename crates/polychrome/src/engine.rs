@@ -48,6 +48,10 @@ pub struct Snapshot {
     pub openrgb: String,
     pub conflicts: Vec<String>,
     pub sessions: Vec<SessionView>,
+    /// OBS Studio is running.
+    pub obs_running: bool,
+    /// The Polychrome OBS script is reporting.
+    pub obs_script: bool,
     pub scanning: bool,
 }
 
@@ -88,6 +92,10 @@ pub struct Engine {
     orgb_status: String,
     orgb_last_try: Option<Instant>,
     conflicts: Vec<String>,
+    /// OBS Studio is running.
+    obs_running: bool,
+    /// Last report of the OBS script and when it was read.
+    obs: (Option<Instant>, Option<crate::obs::ObsState>),
     demo: bool,
     start: Instant,
     dark_since: Option<std::time::SystemTime>,
@@ -111,6 +119,8 @@ pub fn spawn(settings: Arc<Mutex<Settings>>, hub: SharedHub, snap: SharedSnapsho
                 orgb_status: "Not connected".into(),
                 orgb_last_try: None,
                 conflicts: Vec::new(),
+                obs_running: false,
+                obs: (None, None),
                 demo,
                 start: Instant::now(),
                 dark_since: None,
@@ -149,6 +159,7 @@ impl Engine {
                 } else {
                     crate::procs::conflicting()
                 };
+                self.obs_running = !self.demo && crate::obs::obs_running(&crate::procs::process_names());
                 last_procs = Some(Instant::now());
                 self.hub.lock().unwrap().prune();
             }
@@ -167,6 +178,8 @@ impl Engine {
         if want == self.emulated {
             return;
         }
+        // Virtual screens live on the Screens tab, not the grid.
+        devices::panel::virtual_screen::set_active(want.iter().filter_map(|w| w.strip_prefix("screen:")).map(String::from).collect());
         self.live.retain(|l| {
             let keep = l.origin != Origin::Emulated || l.desc.key.strip_prefix("emu:").is_some_and(|id| want.iter().any(|w| w == id));
             if !keep {
@@ -288,6 +301,13 @@ impl Engine {
                     "Gravastar mouse".into(),
                     Box::new(move |api| gravastar::open(api, &path, &k)),
                 ));
+            }
+        }
+
+        for (key, path, m) in devices::monitors::scan(api) {
+            present.insert(key.clone());
+            if !have.contains(&key) {
+                todo.push((key, m.name.into(), Box::new(move |api| devices::monitors::open(api, &path, m))));
             }
         }
 
@@ -548,6 +568,10 @@ impl Engine {
         }
         let t = self.start.elapsed().as_secs_f32();
         let settings = self.settings.lock().unwrap().clone();
+        if self.obs.0.map(|w| w.elapsed() >= Duration::from_secs(1)).unwrap_or(true) {
+            self.obs = (Some(Instant::now()), if self.obs_running { crate::obs::read() } else { None });
+        }
+        let obs_led = self.obs.1.and_then(|st| crate::obs::indicator(st, t));
         let live_in = self.gather_live(&settings);
         // Copy what the games sent and let go of the hub at once: device
         // writes below can take a while, and the UI and the game servers
@@ -642,6 +666,14 @@ impl Engine {
                 Hint::Breathing(c, sp) => Hint::Breathing(c.scale(brightness), sp),
                 h => h,
             };
+            // OBS recording / streaming light on keyboards.
+            let hint = match (obs_led, crate::obs::indicator_led(&l.desc, &pos)) {
+                (Some(c), Some(i)) if i < colors.len() => {
+                    colors[i] = c.scale(brightness.max(0.35));
+                    Hint::Frame
+                }
+                _ => hint,
+            };
 
             let since = l.last_write.elapsed();
             let due = if since < l.driver.min_interval() {
@@ -649,6 +681,7 @@ impl Engine {
             } else if l.driver.hint_driven() {
                 l.last_hint.as_ref() != Some(&hint)
                     || (hint == Hint::Frame && colors != l.last_colors)
+                    || l.driver.pending()
             } else {
                 colors != l.last_colors || l.driver.keepalive().map(|k| since >= k).unwrap_or(false)
             };
@@ -708,6 +741,8 @@ impl Engine {
         snap.failed.sort_by(|a, b| a.name.cmp(&b.name));
         snap.openrgb = self.orgb_status.clone();
         snap.conflicts = self.conflicts.clone();
+        snap.obs_running = self.obs_running;
+        snap.obs_script = self.obs.1.is_some();
         snap.sessions = sessions;
     }
 }

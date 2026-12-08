@@ -2,6 +2,8 @@
 #   Polychrome.exe
 #   bridge\RzChromaSDK64.dll  (64-bit games)
 #   bridge\RzChromaSDK.dll    (32-bit games)
+#     (the same DLL also answers the Logitech LED SDK, LightFX and Corsair CUE SDK)
+#   obs\polychrome-obs.lua    (OBS Studio script)
 #   openrgb\                  (unmodified OpenRGB, GPL-2, run as a hidden SDK server)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -16,6 +18,9 @@ Copy-Item target\release\Polychrome.exe $out -Force
 Copy-Item target\release\RzChromaSDK64.dll (Join-Path $out 'bridge\RzChromaSDK64.dll') -Force
 Copy-Item target\i686-pc-windows-msvc\release\RzChromaSDK64.dll (Join-Path $out 'bridge\RzChromaSDK.dll') -Force
 Copy-Item README.md, LICENSE $out -Force -ErrorAction SilentlyContinue
+# OBS Studio script (the user adds it in OBS; see the Games tab).
+New-Item -ItemType Directory -Force (Join-Path $out 'obs') | Out-Null
+Copy-Item tools\obs\polychrome-obs.lua (Join-Path $out 'obs\polychrome-obs.lua') -Force
 
 # Sensor helper (fans and temperatures; LibreHardwareMonitor, MPL-2.0). Needs the .NET SDK.
 if (Get-Command dotnet -ErrorAction SilentlyContinue) {

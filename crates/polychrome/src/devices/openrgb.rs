@@ -1,17 +1,19 @@
-//! Client for the OpenRGB SDK server (TCP 6742), protocol version 1.
+//! Client for the OpenRGB SDK server (the bundled OpenRGB), protocol version 1.
 //!
 //! Hardware that needs SMBus/I2C access (RAM sticks, most GPUs) can only be
 //! driven safely through a kernel driver; OpenRGB already does that, so
 //! Polychrome talks to it instead of poking the bus itself.
 
 use super::{DeviceDesc, Driver, Hint, HwMode, Led, Output};
-use chroma_types::ChromaKind;
+use chroma_types::{ChromaKind, Rgb};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-pub const PORT: u16 = 6742;
+/// Where the bundled OpenRGB listens (6742, its usual port, is Polychrome's own
+/// OpenRGB SDK server, see `openrgb_server`).
+pub const PORT: u16 = 6743;
 const PROTOCOL: u32 = 1;
 
 const PKT_CONTROLLER_COUNT: u32 = 0;
@@ -192,6 +194,7 @@ pub struct Mode {
 // Mode flags and colour modes (OpenRGB RGBController.h).
 pub const MODE_FLAG_HAS_SPEED: u32 = 1 << 0;
 pub const MODE_FLAG_HAS_BRIGHTNESS: u32 = 1 << 4;
+pub const MODE_FLAG_AUTOMATIC_SAVE: u32 = 1 << 9;
 pub const MODE_COLORS_NONE: u32 = 0;
 pub const MODE_COLORS_PER_LED: u32 = 1;
 pub const MODE_COLORS_MODE_SPECIFIC: u32 = 2;
@@ -396,6 +399,15 @@ pub fn leds_for(c: &Controller) -> Vec<Led> {
         leds.extend(zone_leds.into_iter().flatten());
         base += z.leds;
     }
+    if c.kind == 5 {
+        // Keyboards: real key positions and widths from the key names.
+        super::keyboard_geom::refine(&mut leds);
+        // Aurora's layout for this model, where there is one: exact key
+        // places and the model's extra keys; each key pinned to its Chroma cell.
+        if let Some(l) = super::aurora::keyboard_for(&c.name) {
+            super::aurora::apply_keyboard(l, &mut leds);
+        }
+    }
     leds
 }
 
@@ -410,6 +422,11 @@ pub struct OpenRgbDevice {
     hw_sent: Option<(Hint, f32)>,
     /// Graphics card: skipped while the AORUS LCD is being written over the same I2C bus.
     gpu: bool,
+    /// Every write lands in the device's own memory (see `saves_to_device`).
+    saves: bool,
+    budget: super::saved::WriteBudget,
+    /// Showing live colours: the engine keeps calling (saving devices only).
+    live: bool,
 }
 
 impl Driver for OpenRgbDevice {
@@ -417,7 +434,11 @@ impl Driver for OpenRgbDevice {
         if self.gpu && super::aorus_lcd::BUSY.load(std::sync::atomic::Ordering::Relaxed) {
             return Ok(());
         }
-        let mut g = self.client.lock().unwrap();
+        if self.saves {
+            return self.write_saved(out);
+        }
+        let client = self.client.clone();
+        let mut g = client.lock().unwrap();
         let c = g.as_mut().ok_or("OpenRGB disconnected")?;
         if let Hint::Hardware { mode, speed, colors, .. } = &out.hint {
             if self.hw_sent.as_ref() == Some(&(out.hint.clone(), out.brightness)) {
@@ -426,24 +447,9 @@ impl Driver for OpenRgbDevice {
             let Some(mi) = self.modes.iter().position(|m| &m.name == mode) else {
                 return Err(format!("no mode \"{mode}\""));
             };
-            let m = configure_mode(&self.modes[mi], *speed, colors, out.brightness);
-            let mut r = c.update_mode(self.index, mi, &m);
-            if r.is_ok() && m.color_mode == MODE_COLORS_PER_LED {
-                // Spread the colours over the LEDs.
-                let n = out.colors.len().max(1);
-                let leds: Vec<u32> = (0..n)
-                    .map(|i| {
-                        let k = if colors.is_empty() { 0 } else { i * colors.len() / n };
-                        colors.get(k).copied().unwrap_or(chroma_types::Rgb::new(255, 255, 255)).scale(out.brightness).to_colorref()
-                    })
-                    .collect();
-                r = c.update_leds(self.index, &leds);
-            }
+            let r = self.send_mode(c, mi, *speed, colors, out);
             if r.is_err() {
                 *g = None;
-            } else {
-                self.hw_sent = Some((out.hint.clone(), out.brightness));
-                self.custom_set = false;
             }
             return r;
         }
@@ -458,6 +464,22 @@ impl Driver for OpenRgbDevice {
             *g = None;
         }
         r
+    }
+
+    fn min_interval(&self) -> Duration {
+        if self.saves {
+            super::saved::MIN_INTERVAL
+        } else {
+            Duration::from_millis(33)
+        }
+    }
+
+    fn hint_driven(&self) -> bool {
+        self.saves
+    }
+
+    fn pending(&self) -> bool {
+        self.saves && (self.live || self.budget.pending())
     }
 
     fn keepalive(&self) -> Option<Duration> {
@@ -490,30 +512,139 @@ impl Driver for OpenRgbDevice {
     fn resumed(&mut self) {
         self.custom_set = false;
         self.hw_sent = None;
+        self.budget.forget();
     }
 }
 
-/// HID devices Polychrome drives itself; skip them when OpenRGB lists them too.
-const NATIVE: &[&str] = &[
-    "vid_1532",
-    "vid_0b05&pid_18f3",
-    "vid_0b05&pid_1867",
-    "vid_0b05&pid_1872",
-    "vid_0b05&pid_18a3",
-    "vid_0b05&pid_18a5",
-    "vid_0b05&pid_1939",
-    "vid_0b05&pid_19af",
-    "vid_0b05&pid_1aa6",
-    "vid_1e71&pid_170e",
-    "vid_3554",
-];
+impl OpenRgbDevice {
+    /// Set mode `mi` with the user's speed and colours (per-LED modes get the
+    /// colours spread over the LEDs).
+    fn send_mode(&mut self, c: &mut Client, mi: usize, speed: f32, colors: &[Rgb], out: &Output) -> Result<(), String> {
+        let m = configure_mode(&self.modes[mi], speed, colors, out.brightness);
+        let mut r = c.update_mode(self.index, mi, &m);
+        if r.is_ok() && m.color_mode == MODE_COLORS_PER_LED {
+            let n = out.colors.len().max(1);
+            let leds: Vec<u32> = (0..n)
+                .map(|i| {
+                    let k = if colors.is_empty() { 0 } else { i * colors.len() / n };
+                    colors.get(k).copied().unwrap_or(Rgb::new(255, 255, 255)).scale(out.brightness).to_colorref()
+                })
+                .collect();
+            r = c.update_leds(self.index, &leds);
+        }
+        if r.is_ok() {
+            self.hw_sent = Some((out.hint.clone(), out.brightness));
+            self.custom_set = false;
+        }
+        r
+    }
 
+    /// A mode by one of these names (in order of preference) that takes a
+    /// colour, if `colour`.
+    fn find_mode(&self, names: &[&str], colour: bool) -> Option<usize> {
+        names.iter().find_map(|n| {
+            self.modes.iter().position(|m| {
+                m.name.eq_ignore_ascii_case(n)
+                    && (!colour || m.color_mode == MODE_COLORS_MODE_SPECIFIC || m.color_mode == MODE_COLORS_PER_LED)
+            })
+        })
+    }
+
+    /// Devices that save every change: the device's own effects where it has
+    /// them, live colours through the write budget.
+    fn write_saved(&mut self, out: &Output) -> Result<(), String> {
+        use super::saved::{speed01, unscale};
+        let b = out.brightness;
+        // (mode, speed 0..1, colours at full brightness)
+        let plan: Option<(usize, f32, Vec<Rgb>)> = match &out.hint {
+            Hint::Hardware { mode, speed, colors, .. } => match self.modes.iter().position(|m| &m.name == mode) {
+                Some(mi) => Some((mi, *speed, colors.clone())),
+                None => return Err(format!("no mode \"{mode}\"")),
+            },
+            Hint::Off => self.find_mode(&["Off"], false).map(|mi| (mi, 0.0, Vec::new())),
+            Hint::Static(c) => self.find_mode(&["Static"], true).map(|mi| (mi, 0.0, vec![unscale(*c, b)])),
+            Hint::Breathing(c, sp) => self.find_mode(&["Breathing"], true).map(|mi| (mi, speed01(*sp), vec![unscale(*c, b)])),
+            Hint::Spectrum(sp) => self
+                .find_mode(&["Spectrum Cycle", "Spectrum", "Color Cycle", "Colour Cycle", "Cycle", "Rainbow"], false)
+                .map(|mi| (mi, speed01(*sp), Vec::new())),
+            Hint::Frame => None,
+        };
+        // Static and Off without such a mode: per-LED colours, once.
+        let once = matches!(out.hint, Hint::Static(_) | Hint::Off);
+        if plan.is_some() || once {
+            if self.hw_sent.as_ref() == Some(&(out.hint.clone(), out.brightness)) {
+                return Ok(());
+            }
+            let client = self.client.clone();
+            let mut g = client.lock().unwrap();
+            let c = g.as_mut().ok_or("OpenRGB disconnected")?;
+            let r = match plan {
+                Some((mi, speed, colors)) => self.send_mode(c, mi, speed, &colors, out),
+                None => self.send_leds(c, out.colors).map(|_| {
+                    self.hw_sent = Some((out.hint.clone(), out.brightness));
+                }),
+            };
+            if r.is_err() {
+                *g = None;
+            } else {
+                self.live = false;
+                self.budget.effect_written(std::time::Instant::now());
+            }
+            return r;
+        }
+        // Games and animated effects.
+        self.live = true;
+        self.hw_sent = None;
+        let Some(colors) = self.budget.frame(out.colors, std::time::Instant::now()) else {
+            return Ok(());
+        };
+        let client = self.client.clone();
+        let mut g = client.lock().unwrap();
+        let c = g.as_mut().ok_or("OpenRGB disconnected")?;
+        let r = self.send_leds(c, &colors);
+        if r.is_err() {
+            *g = None;
+            self.budget.forget();
+        }
+        r
+    }
+
+    fn send_leds(&mut self, c: &mut Client, colors: &[Rgb]) -> Result<(), String> {
+        if !self.custom_set {
+            c.set_custom_mode(self.index)?;
+            self.custom_set = true;
+        }
+        let colors: Vec<u32> = colors.iter().map(|c| c.to_colorref()).collect();
+        c.update_leds(self.index, &colors)
+    }
+}
+
+/// Whether every write to the device lands in its own memory. OpenRGB streams
+/// colours through a mode called "Direct"; devices without one (or whose
+/// Direct mode saves automatically) store each change, like Sinowealth mice.
+pub fn saves_to_device(modes: &[Mode]) -> bool {
+    match modes.iter().find(|m| m.name == "Direct" && (m.color_mode == MODE_COLORS_PER_LED || m.color_mode == MODE_COLORS_MODE_SPECIFIC)) {
+        Some(m) => m.flags & MODE_FLAG_AUTOMATIC_SAVE != 0,
+        None => !modes.is_empty(),
+    }
+}
+
+/// Devices Polychrome drives itself; skip them when OpenRGB lists them too.
 pub fn is_native(c: &Controller) -> bool {
     if c.kind == 2 && c.location.contains("0x70") && super::fusion_gpu::ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
         return true;
     }
-    let loc = c.location.to_ascii_lowercase();
-    NATIVE.iter().any(|n| loc.contains(n)) || c.vendor.eq_ignore_ascii_case("razer")
+    usb_id(&c.location).is_some_and(|(vid, pid)| super::drives_natively(vid, pid))
+}
+
+/// The USB id in an OpenRGB HID location ("HID: \\?\hid#vid_1532&pid_0099&…").
+pub fn usb_id(location: &str) -> Option<(u16, u16)> {
+    let l = location.to_ascii_lowercase();
+    let hex = |tag: &str| {
+        let i = l.find(tag)? + tag.len();
+        u16::from_str_radix(l.get(i..i + 4)?, 16).ok()
+    };
+    Some((hex("vid_")?, hex("pid_")?))
 }
 
 pub fn make(client: &Shared, index: u32, c: &Controller) -> (DeviceDesc, Box<dyn Driver>) {
@@ -526,6 +657,7 @@ pub fn make(client: &Shared, index: u32, c: &Controller) -> (DeviceDesc, Box<dyn
             &c.serial
         }
     );
+    let saves = saves_to_device(&c.modes);
     let desc = DeviceDesc {
         hw_modes: hw_modes(c),
         argb_headers: 0,
@@ -541,11 +673,13 @@ pub fn make(client: &Shared, index: u32, c: &Controller) -> (DeviceDesc, Box<dyn
         leds: leds_for(c),
         firmware: (!c.version.is_empty()).then(|| c.version.clone()),
         serial: (!c.serial.is_empty()).then(|| c.serial.clone()),
-        notes: vec![format!(
-            "{} · driven through OpenRGB ({}).",
-            type_name(c.kind),
-            c.description
-        )],
+        notes: {
+            let mut n = vec![format!("{} · driven through OpenRGB ({}).", type_name(c.kind), c.description)];
+            if saves {
+                n.push(super::saved::NOTE.into());
+            }
+            n
+        },
     };
     (
         desc,
@@ -556,6 +690,9 @@ pub fn make(client: &Shared, index: u32, c: &Controller) -> (DeviceDesc, Box<dyn
             modes: c.modes.clone(),
             hw_sent: None,
             gpu: c.kind == 2,
+            saves,
+            budget: Default::default(),
+            live: false,
         }),
     )
 }
@@ -605,7 +742,7 @@ mod tests {
 
 /// `--openrgb-list <port> <out>`: controllers, zones and LED names (read-only).
 pub fn list_cli(port: Option<&str>, out: Option<&str>) -> i32 {
-    let port = port.and_then(|p| p.parse().ok()).unwrap_or(6742);
+    let port = port.and_then(|p| p.parse().ok()).unwrap_or(PORT);
     let mut lines = Vec::new();
     let code = match Client::connect(port) {
         Err(e) => {
@@ -809,6 +946,19 @@ mod mode_tests {
         // value, flags, speed min/max, colours min/max, speed, direction, colour mode, n, colours
         assert_eq!(d.len(), 19 + 9 * 4 + 2 + 3 * 4);
         assert_eq!(u16::from_le_bytes(d[55..57].try_into().unwrap()), 3);
+    }
+
+    #[test]
+    fn which_devices_save_every_write() {
+        let named = |n: &str, cm: u32, flags: u32| Mode { name: n.into(), color_mode: cm, flags, ..tricolor() };
+        // RAM / graphics cards: a plain Direct mode streams.
+        assert!(!saves_to_device(&[named("Direct", MODE_COLORS_PER_LED, 0x130), tricolor()]));
+        // Glorious Model O (Sinowealth): only "Custom", saved automatically.
+        let sw = MODE_FLAG_AUTOMATIC_SAVE;
+        assert!(saves_to_device(&[named("Custom", MODE_COLORS_PER_LED, sw | 0x20), named("Off", MODE_COLORS_NONE, sw), named("Breathing", MODE_COLORS_MODE_SPECIFIC, sw)]));
+        // A Direct mode that saves itself.
+        assert!(saves_to_device(&[named("Direct", MODE_COLORS_PER_LED, sw)]));
+        assert!(!saves_to_device(&[]));
     }
 
     #[test]

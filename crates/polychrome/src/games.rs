@@ -63,6 +63,10 @@ pub fn install(game_exe: &Path) -> Result<PathBuf, String> {
 /// Delete an installed bridge DLL (only if it is ours).
 pub fn uninstall(dll: &Path) -> Result<(), String> {
     if !dll.exists() {
+        let orig = orig_of(dll);
+        if orig.exists() {
+            std::fs::rename(&orig, dll).map_err(|e| e.to_string())?;
+        }
         return Ok(());
     }
     if !is_ours(dll) {
@@ -71,5 +75,107 @@ pub fn uninstall(dll: &Path) -> Result<(), String> {
             dll.display()
         ));
     }
-    std::fs::remove_file(dll).map_err(|e| e.to_string())
+    std::fs::remove_file(dll).map_err(|e| e.to_string())?;
+    // A game DLL Polychrome stood in for (iCUE) goes back.
+    let orig = orig_of(dll);
+    if orig.exists() {
+        std::fs::rename(&orig, dll).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Suffix of the game's own DLL while Polychrome's stands in for it.
+const ORIG: &str = "polychrome-orig";
+
+fn orig_of(dll: &Path) -> PathBuf {
+    let mut s = dll.as_os_str().to_owned();
+    s.push(".");
+    s.push(ORIG);
+    PathBuf::from(s)
+}
+
+/// Corsair's CUE SDK 2/3 DLLs (`CUESDK.x64_2019.dll`, `CUESDK_2017.dll`, ...)
+/// in a game's folder, up to three levels down (Unity keeps plugins deeper).
+/// iCUE SDK 4 (`iCUESDK*.dll`) has a different API and is left alone.
+pub fn find_cue_dlls(game_dir: &Path) -> Vec<PathBuf> {
+    fn walk(d: &Path, depth: u32, out: &mut Vec<PathBuf>) {
+        let Ok(rd) = std::fs::read_dir(d) else { return };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                if depth < 3 {
+                    walk(&p, depth + 1, out);
+                }
+                continue;
+            }
+            let n = e.file_name().to_string_lossy().to_ascii_lowercase();
+            if n.starts_with("cuesdk") && n.ends_with(".dll") {
+                out.push(p);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(game_dir, 0, &mut out);
+    out.sort();
+    out
+}
+
+/// Put Polychrome's bridge in place of each Corsair SDK DLL the game ships,
+/// keeping the original beside it. Returns the replaced paths.
+pub fn install_cue(game_exe: &Path) -> Result<Vec<PathBuf>, String> {
+    let dir = game_exe.parent().ok_or("No folder")?;
+    let found = find_cue_dlls(dir);
+    if found.is_empty() {
+        return Err(format!(
+            "No Corsair CUESDK DLL in {} or its subfolders, so this game doesn't use iCUE lighting (or uses the newer iCUE SDK 4, which isn't supported).",
+            dir.display()
+        ));
+    }
+    let (dll64, dll32) = shipped();
+    let mut done = Vec::new();
+    for dll in found {
+        let src = match pe_machine(&dll) {
+            Some(0x8664) => &dll64,
+            Some(0x014C) => &dll32,
+            _ => continue,
+        };
+        if !src.exists() {
+            return Err(format!("The bridge DLL is missing: {}", src.display()));
+        }
+        if !is_ours(&dll) {
+            let orig = orig_of(&dll);
+            if !orig.exists() {
+                std::fs::rename(&dll, &orig)
+                    .map_err(|e| format!("Could not move {} aside (is the game running?): {e}", dll.display()))?;
+            }
+        }
+        std::fs::copy(src, &dll).map_err(|e| format!("Could not copy to {}: {e}", dll.display()))?;
+        done.push(dll);
+    }
+    if done.is_empty() {
+        return Err("The Corsair DLLs there aren't Windows DLLs Polychrome understands.".into());
+    }
+    Ok(done)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cue_dlls_found() {
+        let root = std::env::temp_dir().join(format!("polychrome-cue-{}", std::process::id()));
+        let plugins = root.join(r"Game_Data\Plugins\x86_64");
+        std::fs::create_dir_all(&plugins).unwrap();
+        // A minimal PE header saying x64, standing in for Corsair's DLL.
+        let mut pe = vec![0u8; 0x100];
+        pe[0x3C] = 0x80;
+        pe[0x80..0x84].copy_from_slice(b"PE\0\0");
+        pe[0x84..0x86].copy_from_slice(&0x8664u16.to_le_bytes());
+        let cue = plugins.join("CUESDK.x64_2019.dll");
+        std::fs::write(&cue, &pe).unwrap();
+        std::fs::write(plugins.join("iCUESDK.x64_2019.dll"), &pe).unwrap();
+        assert_eq!(find_cue_dlls(&root), vec![cue.clone()]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

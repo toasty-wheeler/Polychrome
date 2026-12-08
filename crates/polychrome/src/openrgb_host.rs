@@ -29,12 +29,23 @@ fn task() -> &'static str {
 const RESTART_EVERY: Duration = Duration::from_secs(30);
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-/// OpenRGB 1.1 detectors for devices Polychrome drives itself. Turning them
-/// off keeps OpenRGB from opening those devices at all.
-const NATIVE_DETECTORS: &str = include_str!("devices/openrgb_native_detectors.txt");
-
-fn is_native_detector(name: &str) -> bool {
-    name.starts_with("Razer ") || NATIVE_DETECTORS.lines().any(|l| l == name)
+/// Whether to turn off an OpenRGB detector: only when Polychrome drives
+/// every USB id it covers (so a device Polychrome can't light properly is
+/// never left without a driver). None for detectors not in the table.
+///
+/// Razer devices OpenRazer describes are driven by Polychrome and their
+/// OpenRGB detectors are off, because OpenRGB's Razer support missed keyboard
+/// zones and two programs can't share a Razer device's report buffer. See
+/// docs/razer.md before changing this.
+fn is_native_detector(name: &str) -> Option<bool> {
+    let mut any = false;
+    for (_, vid, pid) in crate::devices::openrgb_detectors().filter(|(n, ..)| *n == name) {
+        if !crate::devices::drives_natively(vid, pid) {
+            return Some(false);
+        }
+        any = true;
+    }
+    any.then_some(true)
 }
 
 /// The bundled OpenRGB.exe (or `POLYCHROME_OPENRGB_EXE` for testing).
@@ -89,18 +100,28 @@ pub fn prepare_config(dir: &Path) -> std::io::Result<()> {
     }
     let list = list.as_object_mut().unwrap();
     let mut changed = false;
-    // Names OpenRGB has written itself (covers newer versions) plus ours.
-    let names: Vec<String> = list
-        .keys()
-        .filter(|k| is_native_detector(k))
-        .cloned()
-        .chain(NATIVE_DETECTORS.lines().map(str::to_string))
-        .collect();
-    for n in names {
-        if list.get(&n) != Some(&Value::Bool(false)) {
-            list.insert(n, Value::Bool(false));
+    let mut set = |list: &mut Map<String, Value>, name: &str, on: bool| {
+        if list.get(name) != Some(&Value::Bool(on)) {
+            list.insert(name.to_string(), Value::Bool(on));
             changed = true;
         }
+    };
+    let mut names: Vec<&str> = crate::devices::openrgb_detectors().map(|(n, ..)| n).collect();
+    names.dedup();
+    for n in names {
+        if let Some(native) = is_native_detector(n) {
+            set(list, n, !native);
+        }
+    }
+    // Earlier versions turned off every "Razer …" detector, including ones
+    // for models Polychrome doesn't know; switch those back on.
+    let stale: Vec<String> = list
+        .iter()
+        .filter(|(k, v)| k.starts_with("Razer ") && **v == Value::Bool(false) && is_native_detector(k).is_none())
+        .map(|(k, _)| k.clone())
+        .collect();
+    for n in stale {
+        set(list, &n, true);
     }
     if changed || !file.exists() {
         std::fs::write(&file, serde_json::to_vec_pretty(&root)?)?;
@@ -482,17 +503,28 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
             dir.join("OpenRGB.json"),
-            r#"{"Detectors":{"detectors":{"Razer Future Mouse 9":true,"ENE DRAM":true}},"Server":{"default_port":6742}}"#,
+            r#"{"Detectors":{"detectors":{"Razer Future Mouse 9":false,"Razer Kraken V3":false,"Razer Cobra":true,"ENE DRAM":true}},"Server":{"default_port":6742}}"#,
         )
         .unwrap();
         prepare_config(&dir).unwrap();
         let v: serde_json::Value =
             serde_json::from_slice(&std::fs::read(dir.join("OpenRGB.json")).unwrap()).unwrap();
         let d = &v["Detectors"]["detectors"];
-        assert_eq!(d["Razer Future Mouse 9"], false);
+        // Models Polychrome drives itself: off.
         assert_eq!(d["Razer Huntsman Mini"], false);
         assert_eq!(d["ASUS Aura Motherboard"], false);
+        assert_eq!(d["ASUS Aura Addressable"], false);
         assert_eq!(d["NZXT Kraken X2"], false);
+        // Zone-lit models and Kraken headsets from OpenRazer's data: off,
+        // even when an earlier version had them on.
+        assert_eq!(d["Razer Cobra"], false);
+        assert_eq!(d["Razer Kraken Ultimate"], false);
+        // Razer models OpenRazer can't drive stay with OpenRGB, including
+        // ones an earlier version turned off.
+        assert_eq!(d["Razer Kraken V3"], true);
+        assert_eq!(d["Razer Chroma Addressable RGB Controller"], true);
+        assert_eq!(d["Razer Future Mouse 9"], true);
+        // Everything else is left alone.
         assert_eq!(d["ENE DRAM"], true);
         assert_eq!(v["Server"]["default_port"], 6742);
         let _ = std::fs::remove_dir_all(&dir);

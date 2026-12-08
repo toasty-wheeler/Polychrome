@@ -184,6 +184,12 @@ static class Program
 
     static bool Wanted(SensorType t) => t is SensorType.Temperature or SensorType.Fan or SensorType.Control;
 
+    // CPU and GPU load, power and clocks, for number displays (DeepCool
+    // digital coolers and cases) and live-readings screens.
+    static bool WantedStat(IHardware h, SensorType t) =>
+        (h.HardwareType is HardwareType.Cpu or HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel)
+        && t is SensorType.Load or SensorType.Power or SensorType.Clock;
+
     static string Snapshot()
     {
         var hw = new List<object>();
@@ -200,7 +206,7 @@ static class Program
         var sensors = new List<object>();
         foreach (var s in h.Sensors)
         {
-            if (!Wanted(s.SensorType)) continue;
+            if (!Wanted(s.SensorType) && !WantedStat(h, s.SensorType)) continue;
             if (s.SensorType == SensorType.Control) Controls[s.Identifier.ToString()] = s;
             float? v = s.Value;
             if (v.HasValue && (float.IsNaN(v.Value) || float.IsInfinity(v.Value))) v = null;

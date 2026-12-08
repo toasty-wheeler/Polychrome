@@ -78,26 +78,32 @@ pub struct Media {
 // ---------------------------------------------------------------------------
 // Decoding
 
+#[cfg(test)]
 fn fit_frame(img: &RgbaImage, fit: Fit) -> Vec<u8> {
+    fit_frame_to(img, fit, W, H)
+}
+
+/// Fit an image to a `tw`×`th` screen (premultiplied onto black, opaque).
+pub fn fit_frame_to(img: &RgbaImage, fit: Fit, tw: u32, th: u32) -> Vec<u8> {
     use image::imageops::{crop_imm, overlay, resize, FilterType};
     let (w, h) = img.dimensions();
-    let (fw, fh) = (W as f32 / w.max(1) as f32, H as f32 / h.max(1) as f32);
+    let (fw, fh) = (tw as f32 / w.max(1) as f32, th as f32 / h.max(1) as f32);
     let out = match fit {
-        Fit::Stretch => resize(img, W, H, FilterType::Triangle),
+        Fit::Stretch => resize(img, tw, th, FilterType::Triangle),
         Fit::Fill => {
             let s = fw.max(fh);
-            let nw = ((w as f32 * s).ceil() as u32).max(W);
-            let nh = ((h as f32 * s).ceil() as u32).max(H);
+            let nw = ((w as f32 * s).ceil() as u32).max(tw);
+            let nh = ((h as f32 * s).ceil() as u32).max(th);
             let r = resize(img, nw, nh, FilterType::Triangle);
-            crop_imm(&r, (nw - W) / 2, (nh - H) / 2, W, H).to_image()
+            crop_imm(&r, (nw - tw) / 2, (nh - th) / 2, tw, th).to_image()
         }
         Fit::Fit => {
             let s = fw.min(fh);
-            let nw = ((w as f32 * s).round() as u32).clamp(1, W);
-            let nh = ((h as f32 * s).round() as u32).clamp(1, H);
+            let nw = ((w as f32 * s).round() as u32).clamp(1, tw);
+            let nh = ((h as f32 * s).round() as u32).clamp(1, th);
             let r = resize(img, nw, nh, FilterType::Triangle);
-            let mut c = RgbaImage::from_pixel(W, H, image::Rgba([0, 0, 0, 255]));
-            overlay(&mut c, &r, ((W - nw) / 2) as i64, ((H - nh) / 2) as i64);
+            let mut c = RgbaImage::from_pixel(tw, th, image::Rgba([0, 0, 0, 255]));
+            overlay(&mut c, &r, ((tw - nw) / 2) as i64, ((th - nh) / 2) as i64);
             c
         }
     };
@@ -115,6 +121,11 @@ fn fit_frame(img: &RgbaImage, fit: Fit) -> Vec<u8> {
 /// Read an image or animation (GIF, animated WebP, PNG, JPEG, BMP) and fit
 /// it to the screen.
 pub fn decode(path: &Path, fit: Fit) -> Result<Media, String> {
+    decode_to(path, fit, W, H)
+}
+
+/// [`decode`] for a screen of any size.
+pub fn decode_to(path: &Path, fit: Fit, w: u32, h: u32) -> Result<Media, String> {
     let data = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let fmt = image::guess_format(&data).map_err(|e| format!("not an image: {e}"))?;
     let e = |e: image::ImageError| e.to_string();
@@ -151,7 +162,7 @@ pub fn decode(path: &Path, fit: Fit) -> Result<Media, String> {
         .collect();
     let delay = (delays.iter().sum::<u32>() / delays.len() as u32).min(2000) as u16;
     Ok(Media {
-        frames: raw.iter().map(|(img, _)| fit_frame(img, fit)).collect(),
+        frames: raw.iter().map(|(img, _)| fit_frame_to(img, fit, w, h)).collect(),
         delay_ms: if raw.len() > 1 { delay } else { 0 },
         version: next_version(),
     })

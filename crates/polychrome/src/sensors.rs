@@ -43,6 +43,12 @@ pub enum Kind {
     Temp,
     Fan,
     Control,
+    /// CPU / GPU load, %.
+    Load,
+    /// CPU / GPU power, W.
+    Power,
+    /// CPU / GPU clock, MHz.
+    Clock,
 }
 
 #[derive(Clone, Debug)]
@@ -240,6 +246,70 @@ pub fn groups(hw: &[Hw]) -> Vec<Group> {
     out
 }
 
+/// What number displays show (DeepCool digital coolers and cases): the
+/// CPU's and the main graphics card's readings, from the sensor helper.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PcStats {
+    pub cpu_temp: Option<f32>,
+    /// %.
+    pub cpu_usage: Option<f32>,
+    /// W.
+    pub cpu_power: Option<f32>,
+    /// MHz, the average of the cores.
+    pub cpu_clock: Option<f32>,
+    /// RPM.
+    pub cpu_fan: Option<f32>,
+    pub gpu_temp: Option<f32>,
+    pub gpu_usage: Option<f32>,
+    pub gpu_power: Option<f32>,
+    pub gpu_clock: Option<f32>,
+}
+
+pub fn pc_stats() -> PcStats {
+    stats_of(&state().hw)
+}
+
+pub fn stats_of(hw: &[Hw]) -> PcStats {
+    let cpu: Vec<&Hw> = hw.iter().filter(|h| h.kind == "Cpu").collect();
+    // A discrete card before the processor's built-in graphics.
+    let mut gpu: Vec<&Hw> = hw.iter().filter(|h| h.kind.starts_with("Gpu")).collect();
+    gpu.sort_by_key(|h| h.kind == "GpuIntel");
+    let find = |hs: &[&Hw], kind: Kind, names: &[&str]| -> Option<f32> {
+        for n in names {
+            for h in hs {
+                let v = h
+                    .sensors
+                    .iter()
+                    .filter(|s| s.kind == kind && s.name.to_lowercase().contains(n))
+                    .find_map(|s| s.value.filter(|v| v.is_finite()));
+                if v.is_some() {
+                    return v;
+                }
+            }
+        }
+        None
+    };
+    let cores: Vec<f32> = cpu
+        .iter()
+        .flat_map(|h| &h.sensors)
+        .filter(|s| s.kind == Kind::Clock && s.name.to_lowercase().starts_with("core #"))
+        .filter_map(|s| s.value.filter(|v| *v > 0.0))
+        .collect();
+    let boards: Vec<&Hw> = hw.iter().filter(|h| matches!(h.kind.as_str(), "Motherboard" | "SuperIO" | "EmbeddedController")).collect();
+    PcStats {
+        cpu_temp: find(&cpu, Kind::Temp, &["package", "tctl", "tdie", "core max", "core average"])
+            .filter(|v| valid_temp(Some(*v)).is_some()),
+        cpu_usage: find(&cpu, Kind::Load, &["cpu total", "total"]),
+        cpu_power: find(&cpu, Kind::Power, &["package", "cpu cores"]),
+        cpu_clock: (!cores.is_empty()).then(|| cores.iter().sum::<f32>() / cores.len() as f32),
+        cpu_fan: find(&boards, Kind::Fan, &["cpu"]).or_else(|| find(&boards, Kind::Fan, &["fan #1", "fan 1"])),
+        gpu_temp: find(&gpu, Kind::Temp, &["gpu core", "core", "hot spot"]).filter(|v| valid_temp(Some(*v)).is_some()),
+        gpu_usage: find(&gpu, Kind::Load, &["gpu core", "core", "d3d 3d"]),
+        gpu_power: find(&gpu, Kind::Power, &["gpu package", "package", "gpu power", "total", "core"]),
+        gpu_clock: find(&gpu, Kind::Clock, &["gpu core", "core"]),
+    }
+}
+
 /// The temperature the Temperature effect follows by default: the CPU package
 /// (or its hottest core), else the first temperature there is.
 pub fn default_temp(hw: &[Hw]) -> Option<String> {
@@ -312,6 +382,9 @@ pub fn parse(line: &str) -> Option<(bool, Vec<Hw>)> {
                             "Temperature" => Kind::Temp,
                             "Fan" => Kind::Fan,
                             "Control" => Kind::Control,
+                            "Load" => Kind::Load,
+                            "Power" => Kind::Power,
+                            "Clock" => Kind::Clock,
                             _ => return None,
                         },
                         value: x.get("value").and_then(Value::as_f64).map(|f| f as f32),
@@ -558,6 +631,7 @@ fn ensure() -> String {
 
 /// Stop the helper (on exit, and after setting up access).
 pub fn stop() {
+    crate::ohm::stop();
     let mut h = HOST.lock().unwrap();
     if let Some(mut c) = h.child.take() {
         let _ = c.kill();
@@ -623,17 +697,41 @@ fn run(settings: Arc<Mutex<Settings>>) {
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port()));
     let mut fc_checked: Option<Instant> = None;
     let mut fan_control = false;
+    let mut down_since: Option<Instant> = None;
+    // The helper takes a while to start; only fall back early once it has worked.
+    let mut seen_helper = false;
     loop {
         let conn = TcpStream::connect_timeout(&addr, Duration::from_millis(500));
         let Ok(stream) = conn else {
             let note = ensure();
-            update(|s| {
-                s.live = false;
-                s.note = note;
-            });
+            // Fallback once the helper has been gone a while: a running
+            // OpenHardwareMonitor / LibreHardwareMonitor, read-only.
+            let down = *down_since.get_or_insert_with(Instant::now);
+            let grace = Duration::from_secs(if seen_helper { 15 } else { 60 });
+            let fb = if down.elapsed() >= grace { crate::ohm::poll() } else { None };
+            match fb {
+                Some((src, hw)) => {
+                    crate::readings::record_hw(&hw);
+                    let why = if note.is_empty() { String::new() } else { format!(" ({note})") };
+                    update(|s| {
+                        s.live = true;
+                        s.admin = true;
+                        s.hw = hw;
+                        s.speeds.clear();
+                        s.note = format!("Polychrome's sensor helper isn't answering{why}. Showing readings from {src} instead; fan control is paused until the helper is back.");
+                    });
+                }
+                None => update(|s| {
+                    s.live = false;
+                    s.note = note;
+                }),
+            }
             std::thread::sleep(Duration::from_secs(1));
             continue;
         };
+        down_since = None;
+        seen_helper = true;
+        crate::ohm::stop();
         let _ = stream.set_read_timeout(Some(Duration::from_millis(2500)));
         let _ = stream.set_nodelay(true);
         let mut w = match stream.try_clone() {
@@ -791,7 +889,9 @@ fn demo_loop(settings: Arc<Mutex<Settings>>) {
             let unit = match s.kind {
                 Kind::Temp => crate::readings::Unit::Celsius,
                 Kind::Fan => crate::readings::Unit::Rpm,
-                Kind::Control => crate::readings::Unit::Percent,
+                Kind::Control | Kind::Load => crate::readings::Unit::Percent,
+                Kind::Power => crate::readings::Unit::Watts,
+                Kind::Clock => continue,
             };
             let pts = past
                 .iter()
@@ -866,9 +966,10 @@ mod tests {
         let line = r#"{"admin":false,"hw":[{"id":"/gpu-nvidia/0","name":"RTX","type":"GpuNvidia","parent":null,"sensors":[{"id":"/gpu-nvidia/0/temperature/0","name":"GPU Core","type":"Temperature","value":51},{"id":"x","name":"y","type":"Load","value":1},{"id":"/gpu-nvidia/0/control/1","name":"c","type":"Control","value":null}]}]}"#;
         let (admin, hw) = parse(line).unwrap();
         assert!(!admin);
-        assert_eq!(hw[0].sensors.len(), 2);
+        // Load sensors are kept (CPU and GPU usage for the number displays).
+        assert_eq!(hw[0].sensors.len(), 3);
         assert_eq!(temp_of(&hw, "/gpu-nvidia/0/temperature/0"), Some(51.0));
-        assert_eq!(hw[0].sensors[1].value, None);
+        assert_eq!(hw[0].sensors[2].value, None);
     }
 
     #[test]

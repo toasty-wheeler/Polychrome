@@ -368,7 +368,7 @@ fn fmt_secs(s: f32) -> String {
 
 const IMAGE_EXT: &[&str] = &["gif", "png", "jpg", "jpeg", "bmp", "webp"];
 
-fn pick_image(title: &str) -> Option<std::path::PathBuf> {
+pub(super) fn pick_image(title: &str) -> Option<std::path::PathBuf> {
     rfd::FileDialog::new()
         .add_filter("Images and GIFs", IMAGE_EXT)
         .set_title(title)
