@@ -929,8 +929,8 @@ impl App {
                 }
             }
             kind => {
-                let pts: Vec<Pos2> = (0..=40).map(|i| {
-                    let t = t0 + (t1 - t0) * i as f32 / 40.0;
+                let pts: Vec<Pos2> = (0..=80).map(|i| {
+                    let t = t0 + (t1 - t0) * i as f32 / 80.0;
                     at(t, kind.at(t))
                 }).collect();
                 p.add(egui::Shape::line(pts, Stroke::new(1.6_f32, CURVE_COL)));
@@ -994,11 +994,10 @@ impl App {
                 let out = state.curves.get(&c.name).copied();
                 ui.horizontal(|ui| {
                     ui.label("Type");
-                    let src = c.kind.source().unwrap_or("").to_string();
                     egui::ComboBox::from_id_salt("curve-kind").selected_text(c.kind.label()).show_ui(ui, |ui| {
-                        for k in ["Linear", "Graph", "Mix", "Fixed"] {
+                        for k in ["Linear", "Graph", "Curved", "Mix", "Fixed"] {
                             if ui.selectable_label(c.kind.label() == k, k).clicked() && c.kind.label() != k {
-                                c.kind = fans::new_curve(String::new(), k, &src).kind;
+                                c.kind.change_to(k);
                             }
                         }
                     });
@@ -1042,7 +1041,7 @@ impl App {
                         for (pi, pt) in points.iter_mut().enumerate() {
                             ui.horizontal(|ui| {
                                 ui.add(egui::DragValue::new(&mut pt[0]).range(0.0..=120.0).suffix("°C").speed(0.2));
-                                ui.label("→");
+                                ui.label("at");
                                 ui.add(egui::DragValue::new(&mut pt[1]).range(0.0..=100.0).suffix("%").speed(0.2));
                                 if ui.small_button("−").on_hover_text("Remove point").clicked() {
                                     remove = Some(pi);
@@ -1457,9 +1456,9 @@ impl App {
             let src = cur.kind.source().unwrap_or("").to_string();
             let label = cur.kind.label();
             egui::ComboBox::from_id_salt(("ntype", &c.name)).width(64.0).selected_text(label).show_ui(&mut cu, |ui| {
-                for k in ["Linear", "Graph", "Mix", "Fixed"] {
+                for k in ["Linear", "Graph", "Curved", "Mix", "Fixed"] {
                     if ui.selectable_label(label == k, k).clicked() && label != k {
-                        cur.kind = fans::new_curve(String::new(), k, &src).kind;
+                        cur.kind.change_to(k);
                     }
                 }
             });

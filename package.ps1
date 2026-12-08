@@ -34,12 +34,16 @@ if (Get-Command dotnet -ErrorAction SilentlyContinue) {
     Write-Warning "dotnet not found: the sensor helper (fans and temperatures) is left out"
 }
 
-# OpenRGB: pinned release, verified by hash, cached under target\.
-$orgbUrl  = 'https://codeberg.org/OpenRGB/OpenRGB/releases/download/release_1.1/OpenRGB_1.1_Windows_64_8e16de2.zip'
-$orgbHash = '63291726C6FC84EB479EF2EE752E97E1187F6CE9C49FD27EEE40DED588A8172A'
-$zip = 'target\OpenRGB_1.1_Windows_64_8e16de2.zip'
+# OpenRGB: a pinned development build (master 86938c5, 7 Dec 2026; source at
+# https://codeberg.org/OpenRGB/OpenRGB/src/commit/86938c51c4fded54c4dcb713f0a607dde1411364),
+# verified by hash and cached under target\. OpenRGB's CI keeps the build until
+# 6 Jan 2027; after that, keep the cached zip or pin a newer build and rerun
+# tools\openrgb-catalogue\gen.pl and tools\openrgb-detectors\gen.pl on its source.
+$orgbUrl  = 'https://gitlab.com/api/v4/projects/10582521/jobs/18728953764/artifacts'
+$orgbHash = '79B36744C86667F25502B5A663E1BD52B5D89E940798EC6F836D37BA332FC7CC'
+$zip = 'target\OpenRGB_master_86938c5_Windows_64.zip'
 if (-not (Test-Path $zip) -or (Get-FileHash $zip -Algorithm SHA256).Hash -ne $orgbHash) {
-    Write-Host "Downloading OpenRGB 1.1..."
+    Write-Host "Downloading OpenRGB (master 86938c5)..."
     Invoke-WebRequest $orgbUrl -OutFile $zip -UseBasicParsing
 }
 if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $orgbHash) {

@@ -119,19 +119,44 @@ fn kraken_hw() -> Option<Hw> {
     kraken_hw_from(liquid, fan, pump)
 }
 
+/// Whether the Kraken has reported its fan connector spinning since start.
+/// Radiator fans are often plugged into the motherboard instead; the Kraken
+/// then reports 0 RPM, which would read as stopped fans.
+static KRAKEN_FANS_SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn kraken_hw_from(liquid: f32, fan: u16, pump: u16) -> Option<Hw> {
+    use std::sync::atomic::Ordering;
+    if fan > 0 {
+        KRAKEN_FANS_SEEN.store(true, Ordering::Relaxed);
+    }
+    Some(kraken_hw_with(liquid, fan, pump, KRAKEN_FANS_SEEN.load(Ordering::Relaxed)))
+}
+
+fn kraken_hw_with(liquid: f32, fan: u16, pump: u16, fans_on_kraken: bool) -> Hw {
     let s = |id: &str, name: &str, kind, v: f32| Sensor { id: format!("nzxt:170E/{id}"), name: name.into(), kind, value: Some(v) };
-    Some(Hw {
+    let mut sensors = vec![s("temperature/0", "Liquid", Kind::Temp, liquid), s("fan/0", "Pump", Kind::Fan, pump as f32)];
+    if fans_on_kraken {
+        sensors.push(s("fan/1", "Radiator fans", Kind::Fan, fan as f32));
+    }
+    Hw {
         id: "nzxt:170E".into(),
         name: "NZXT Kraken X".into(),
         kind: "Cooler".into(),
         parent: None,
-        sensors: vec![
-            s("temperature/0", "Liquid", Kind::Temp, liquid),
-            s("fan/0", "Pump", Kind::Fan, pump as f32),
-            s("fan/1", "Radiator fans", Kind::Fan, fan as f32),
-        ],
-    })
+        sensors,
+    }
+}
+
+#[cfg(test)]
+mod kraken_tests {
+    use super::*;
+
+    #[test]
+    fn radiator_fans_only_when_on_the_kraken() {
+        let ids = |h: Hw| h.sensors.into_iter().map(|s| s.id).collect::<Vec<_>>();
+        assert!(!ids(kraken_hw_with(39.5, 0, 1959, false)).iter().any(|i| i.ends_with("fan/1")));
+        assert!(ids(kraken_hw_with(39.5, 1200, 1959, true)).iter().any(|i| i.ends_with("fan/1")));
+    }
 }
 
 // ---------------------------------------------------------------------------

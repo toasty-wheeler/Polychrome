@@ -17,7 +17,11 @@ ASUS ROG Azoth 2.4GHz	0B05	1A85
 ASUS ROG Azoth USB	0B05	1A83
 ASUS ROG Balteus	0B05	1891
 ASUS ROG Balteus Qi	0B05	1890
+ASUS ROG Chakram (Wired)	0B05	18E3
 ASUS ROG Chakram (Wireless)	0B05	18E5
+ASUS ROG Chakram Core	0B05	1958
+ASUS ROG Chakram X 2.4GHz	0B05	1A1A
+ASUS ROG Chakram X USB	0B05	1A18
 ASUS ROG Claymore	0B05	184D
 ASUS ROG Falchion (Wired)	0B05	193C
 ASUS ROG Falchion (Wireless)	0B05	193E
@@ -72,6 +76,7 @@ ASUS ROG Strix Scope II	0B05	1AB3
 ASUS ROG Strix Scope II 96 RX Wireless USB	0B05	1B78
 ASUS ROG Strix Scope II 96 Wireless USB	0B05	1AAE
 ASUS ROG Strix Scope II RX	0B05	1AB5
+ASUS ROG Strix Scope NX TKL Moonlight White	0B05	19D0
 ASUS ROG Strix Scope NX Wireless Deluxe 2.4GHz	0B05	19F8
 ASUS ROG Strix Scope NX Wireless Deluxe USB	0B05	19F6
 ASUS ROG Strix Scope RX	0B05	1951
@@ -98,10 +103,6 @@ ASUS TUF Gaming M3	0B05	1910
 ASUS TUF Gaming M3 Gen II	0B05	1A9B
 ASUS TUF Gaming M5	0B05	1898
 Asus ROG Aura Monitor Light Bar	0B05	1AC8
-Asus ROG Chakram (Wired)	0B05	18E3
-Asus ROG Chakram Core	0B05	1958
-Asus ROG Chakram X 2.4GHz	0B05	1A1A
-Asus ROG Chakram X USB	0B05	1A18
 Asus ROG STRIX XG27ACDNG	0B05	1BC9
 Asus ROG STRIX XG27AQDMG	0B05	1BA3
 Asus ROG STRIX XG27UCG	0B05	1BB4
@@ -119,6 +120,7 @@ NZXT Hue 2 Ambient	1E71	2002
 NZXT Hue 2 Motherboard	1E71	2005
 NZXT Hue 2 Motherboard	1E71	200B
 NZXT Kraken 2024 ELITE Series RGB	1E71	3012
+NZXT Kraken 2024 Plus	1E71	3014
 NZXT Kraken M2	1E71	1715
 NZXT Kraken X2	1E71	170E
 NZXT Kraken X3 Series	1E71	2007
@@ -156,6 +158,8 @@ Razer Basilisk V3 Pro 35K (Wireless)	1532	00CD
 Razer Basilisk V3 Pro 35K Phantom Green (Wired)	1532	00D6
 Razer Basilisk V3 Pro 35K Phantom Green (Wireless)	1532	00D7
 Razer Basilisk V3 X HyperSpeed	1532	00B9
+Razer Basilisk V4 Pro (Wired)	1532	00E2
+Razer Basilisk V4 Pro (Wireless)	1532	00E3
 Razer Blackwidow 2019	1532	0241
 Razer Blackwidow Chroma	1532	0203
 Razer Blackwidow Chroma Tournament Edition	1532	0209
@@ -301,6 +305,7 @@ Razer Mamba Tournament Edition	1532	0046
 Razer Mouse Bungee V3 Chroma	1532	0F1D
 Razer Mouse Dock Chroma	1532	007E
 Razer Mouse Dock Pro	1532	00A4
+Razer Mouse Dock V2 Pro	1532	00F1
 Razer Naga Chroma	1532	0053
 Razer Naga Classic	1532	0093
 Razer Naga Epic Chroma	1532	003E

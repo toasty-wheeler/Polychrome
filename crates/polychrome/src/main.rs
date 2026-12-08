@@ -76,6 +76,9 @@ fn main() -> eframe::Result {
     if let Some(i) = args.iter().position(|a| a == "--fusion-test") {
         std::process::exit(devices::fusion_gpu::test_cli(args.get(i + 1).map(String::as_str)));
     }
+    if args.iter().any(|a| a == "--kraken-status") {
+        std::process::exit(devices::kraken::status_cli());
+    }
     if let Some(i) = args.iter().position(|a| a == "--hub-probe") {
         std::process::exit(devices::hmhub::probe_cli(
             args.get(i + 1).map(String::as_str),
@@ -274,6 +277,19 @@ fn main() -> eframe::Result {
                         (475, "shot:kb-extras"),
                         (476, "games-wrappers"),
                         (486, "shot:games-wrappers"),
+                        (487, "argb-picker"),
+                        (507, "argb-open"),
+                        (515, "argb-type"),
+                        (525, "shot:argb-picker"),
+                        (526, "background"),
+                        (546, "bg-wallpaper"),
+                        (566, "shot:background"),
+                        (567, "wallpaper-panel"),
+                        (580, "shot:wallpaper-panel"),
+                        (581, "bg-zoom"),
+                        (590, "shot:bg-zoom"),
+                        (591, "curved"),
+                        (600, "shot:curved"),
                     ],
                 }
             });

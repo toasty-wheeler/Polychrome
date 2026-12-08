@@ -2,13 +2,22 @@
 //! [`DeviceDesc`] (what to show) plus a [`Driver`] (how to light it).
 
 pub mod aorus_lcd;
+pub mod argb_products;
 pub mod fusion_gpu;
 pub mod aura;
 pub mod aurora;
 pub mod comport;
 pub mod demo;
+pub mod galleon;
 pub mod gravastar;
 pub mod hmhub;
+pub mod hyte_hub;
+pub mod ibp;
+pub mod lianli_edge;
+pub mod lianli_flex;
+pub mod lianli_tl;
+pub mod umbra;
+pub mod wallpaper;
 pub mod kraken;
 pub mod keyboard_geom;
 pub mod monitors;
@@ -175,7 +184,7 @@ pub fn logo(x: f32, y: f32) -> Led {
 
 /// The bundled OpenRGB's USB HID detectors for vendors Polychrome also
 /// drives itself: (detector name, vid, pid). Generated from OpenRGB's source
-/// by tools/openrgb-detectors/gen.py.
+/// by tools/openrgb-detectors/gen.pl.
 pub fn openrgb_detectors() -> impl Iterator<Item = (&'static str, u16, u16)> {
     include_str!("openrgb_detectors.tsv").lines().filter_map(|l| {
         let mut f = l.split('\t');
@@ -201,6 +210,12 @@ pub fn drives_natively(vid: u16, pid: u16) -> bool {
         aura::VID => aura::PIDS.contains(&pid),
         kraken::VID => pid == kraken::PID,
         gravastar::VID => true,
+        ibp::VID => ibp::supported(pid),
+        lianli_tl::VID if pid == lianli_tl::PID => true,
+        lianli_edge::VID if pid == lianli_edge::PID => true,
+        galleon::VID if pid == galleon::PID => true,
+        umbra::VID if pid == umbra::PID => true,
+        lianli_flex::VID => lianli_flex::supported(pid),
         _ => false,
     }
 }

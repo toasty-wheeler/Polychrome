@@ -6,7 +6,8 @@ Airgoo AG-DRGB08	LED strips & ambilight
 Airgoo AG-DRGB16	LED strips & ambilight
 Airgoo AG-F12-DRGB16	LED strips & ambilight
 Airgoo AG-F8-DRGB08	LED strips & ambilight
-Akko 3068B Plus	Keyboards
+Akko 3068B Plus / Dukharo VN66 (Vendor)	Keyboards
+Akko 3068B Plus / PC75B Plus	Keyboards
 Alienware AW3225QF	Monitors
 Alienware AW3423DWF	Monitors
 Alienware AW410K	Keyboards
@@ -21,10 +22,13 @@ AOC GK500	Keyboards
 AOC GM500	Mice
 Arctic RGB controller	LED strips & ambilight
 ASRock Deskmini Addressable LED Strip	Motherboards
+ASRock Intel Arc B580 Steel Legend 12GB OC	Graphics cards
 ASRock Motherboard SMBus Controllers	Motherboards
 ASRock Polychrome USB	Motherboards
+ASRock Radeon RX 7900 XT Phantom Gaming 20GB OC	Graphics cards
 ASRock Radeon RX 7900 XTX Phantom Gaming	Graphics cards
 ASRock Radeon RX 7900 XTX Taichi 24GB OC	Graphics cards
+ASRock Radeon RX 7900 XTX Taichi White 24GB OC	Graphics cards
 ASRock Radeon RX 9060 XT Steel Legend	Graphics cards
 ASRock Radeon RX 9070 XT Steel Legend	Graphics cards
 ASRock Radeon RX 9070 XT Steel Legend Dark	Graphics cards
@@ -41,6 +45,7 @@ ASUS KO GeForce RTX 3060 Ti V2 Gaming OC	Graphics cards
 ASUS KO GeForce RTX 3060 V2 Gaming OC	Graphics cards
 ASUS KO GeForce RTX 3070 Gaming OC	Graphics cards
 ASUS KO GeForce RTX 3070 V2 Gaming OC	Graphics cards
+ASUS ProArt GeForce RTX 5070 Ti OC	Graphics cards
 ASUS ROG Ally	Gamepads
 ASUS ROG Ally X	Gamepads
 ASUS ROG Arion	Cases & storage
@@ -60,11 +65,11 @@ ASUS ROG Azoth 2.4GHz	Keyboards
 ASUS ROG Azoth USB	Keyboards
 ASUS ROG Balteus	Mousemats
 ASUS ROG Balteus Qi	Mousemats
-Asus ROG Chakram (Wired)	Mice
+ASUS ROG Chakram (Wired)	Mice
 ASUS ROG Chakram (Wireless)	Mice
-Asus ROG Chakram Core	Mice
-Asus ROG Chakram X 2.4GHz	Mice
-Asus ROG Chakram X USB	Mice
+ASUS ROG Chakram Core	Mice
+ASUS ROG Chakram X 2.4GHz	Mice
+ASUS ROG Chakram X USB	Mice
 ASUS ROG Claymore	Keyboards
 ASUS ROG Falchion (Wired)	Keyboards
 ASUS ROG Falchion (Wireless)	Keyboards
@@ -139,10 +144,12 @@ ASUS ROG STRIX GeForce RTX 2060 SUPER A8G Gaming	Graphics cards
 ASUS ROG STRIX GeForce RTX 2060 SUPER Gaming	Graphics cards
 ASUS ROG STRIX GeForce RTX 2060 SUPER Gaming OC	Graphics cards
 ASUS ROG STRIX GeForce RTX 2070 A8G Gaming	Graphics cards
+ASUS ROG STRIX GeForce RTX 2070 Gaming	Graphics cards
 ASUS ROG STRIX GeForce RTX 2070 Gaming OC	Graphics cards
 ASUS ROG STRIX GeForce RTX 2070 SUPER A8G Gaming	Graphics cards
 ASUS ROG STRIX GeForce RTX 2070 SUPER Gaming	Graphics cards
 ASUS ROG STRIX GeForce RTX 2070 SUPER Gaming OC	Graphics cards
+ASUS ROG STRIX GeForce RTX 2080 A8G Gaming	Graphics cards
 ASUS ROG STRIX GeForce RTX 2080 Gaming	Graphics cards
 ASUS ROG STRIX GeForce RTX 2080 Gaming OC	Graphics cards
 ASUS ROG STRIX GeForce RTX 2080 SUPER A8G Gaming	Graphics cards
@@ -211,14 +218,14 @@ ASUS ROG Strix Impact II Wireless 2.4 Ghz	Mice
 ASUS ROG Strix Impact II Wireless USB	Mice
 ASUS ROG Strix Impact III	Mice
 ASUS ROG Strix LC	Coolers & fans
-ASUS ROG STRIX LC GeForce RTX 3080 Ti Gaming OC	Coolers & fans
-ASUS ROG STRIX LC GeForce RTX 3090 Ti Gaming OC	Coolers & fans
-ASUS ROG STRIX LC GeForce RTX 4090 Gaming OC	Coolers & fans
+ASUS ROG STRIX LC GeForce RTX 3080 Ti Gaming OC	Graphics cards
+ASUS ROG STRIX LC GeForce RTX 3090 Ti Gaming OC	Graphics cards
+ASUS ROG STRIX LC GeForce RTX 4090 Gaming OC	Graphics cards
 ASUS ROG Strix LC III	Coolers & fans
-ASUS ROG STRIX LC Radeon RX 6800 XT Gaming OC	Coolers & fans
-ASUS ROG STRIX LC Radeon RX 6900 XT Gaming OC	Coolers & fans
-ASUS ROG STRIX LC Radeon RX 6900 XT Gaming OC TOP	Coolers & fans
-ASUS ROG STRIX LC Radeon RX 6950 XT Gaming OC	Coolers & fans
+ASUS ROG STRIX LC Radeon RX 6800 XT Gaming OC	Graphics cards
+ASUS ROG STRIX LC Radeon RX 6900 XT Gaming OC	Graphics cards
+ASUS ROG STRIX LC Radeon RX 6900 XT Gaming OC TOP	Graphics cards
+ASUS ROG STRIX LC Radeon RX 6950 XT Gaming OC	Graphics cards
 ASUS ROG STRIX Radeon RX 470 Gaming OC	Graphics cards
 ASUS ROG STRIX Radeon RX 480 Gaming	Graphics cards
 ASUS ROG STRIX Radeon RX 480 Gaming OC	Graphics cards
@@ -243,6 +250,7 @@ ASUS ROG Strix Scope II	Keyboards
 ASUS ROG Strix Scope II 96 RX Wireless USB	Keyboards
 ASUS ROG Strix Scope II 96 Wireless USB	Keyboards
 ASUS ROG Strix Scope II RX	Keyboards
+ASUS ROG Strix Scope NX TKL Moonlight White	Keyboards
 ASUS ROG Strix Scope NX Wireless Deluxe 2.4GHz	Keyboards
 ASUS ROG Strix Scope NX Wireless Deluxe USB	Keyboards
 ASUS ROG Strix Scope RX	Keyboards
@@ -332,6 +340,7 @@ ASUS TUF Radeon RX 7800 XT Gaming White OC	Graphics cards
 ASUS TUF Radeon RX 7900 GRE Gaming OC	Graphics cards
 ASUS TUF Radeon RX 7900 XT Gaming OC	Graphics cards
 ASUS TUF Radeon RX 7900 XTX Gaming OC	Graphics cards
+ASUS TUF Radeon RX 9060 XT Gaming OC	Graphics cards
 ASUS TUF Radeon RX 9070 Gaming OC	Graphics cards
 ASUS TUF Radeon RX 9070 XT Gaming OC	Graphics cards
 Attack Shark K86 (USB Cable)	Keyboards
@@ -370,23 +379,28 @@ Cherry Keyboard MX BOARD 8.0 TKL RGB	Keyboards
 Clevo Keyboard (ITE 8291)	Keyboards
 Clevo Keyboard (ITE 829x)	Keyboards
 CLEVO Lightbar	LED strips & ambilight
+Colorful GeForce RTX 4070 Ti SUPER NB EX	Graphics cards
 Cooler Master ARGB	LED strips & ambilight
 Cooler Master ARGB Gen 2 A1	LED strips & ambilight
 Cooler Master ARGB Gen 2 A1 Mini	LED strips & ambilight
 Cooler Master ARGB Gen 2 A1 V2	LED strips & ambilight
-Cooler Master CK530	Coolers & fans
-Cooler Master CK530 V2	Coolers & fans
-Cooler Master CK550 V1 / CK552	Coolers & fans
-Cooler Master CK550 V2	Coolers & fans
+Cooler Master CK351	Keyboards
+Cooler Master CK530	Keyboards
+Cooler Master CK530 V2	Keyboards
+Cooler Master CK550 V1 / CK552	Keyboards
+Cooler Master CK550 V2	Keyboards
+Cooler Master CK721	Keyboards
+Cooler Master CK721 LINE	Keyboards
 Cooler Master GD160 ARGB Gaming Desk	LED strips & ambilight
 Cooler Master GM27-FQS ARGB Monitor	Monitors
 Cooler Master GM34-CWQ ARGB Monitor	Monitors
 Cooler Master MasterKeys Pro L	Coolers & fans
 Cooler Master MasterKeys Pro L White	Coolers & fans
 Cooler Master MasterKeys Pro S	Coolers & fans
-Cooler Master MK730	Coolers & fans
-Cooler Master MK750	Coolers & fans
-Cooler Master MK850	Coolers & fans
+Cooler Master MK721	Keyboards
+Cooler Master MK730	Keyboards
+Cooler Master MK750	Keyboards
+Cooler Master MK850	Keyboards
 Cooler Master MM530	Mousemats
 Cooler Master MM711	Mousemats
 Cooler Master MM712	Mousemats
@@ -460,6 +474,9 @@ Corsair K70 Core RGB	Keyboards
 Corsair K70 Core RGB TKL	Keyboards
 Corsair K70 LUX	Keyboards
 Corsair K70 LUX RGB	Keyboards
+Corsair K70 PRO MINI WIRELESS Black	Keyboards
+Corsair K70 PRO MINI WIRELESS White	Keyboards
+Corsair K70 PRO OPX White	Keyboards
 Corsair K70 RGB	Keyboards
 Corsair K70 RGB MK.2	Keyboards
 Corsair K70 RGB MK.2 Low Profile	Keyboards
@@ -507,6 +524,8 @@ Corsair Strafe	Keyboards
 Corsair Strafe MK.2	Keyboards
 Corsair Strafe Red	Keyboards
 Corsair Vengeance RGB DRAM	RAM
+Corsair Void Pro USB	Headsets
+Corsair Void Pro Wireless	Headsets
 Cougar 700K EVO Gaming Keyboard	Keyboards
 Cougar Revenger ST	Mice
 Creative SoundBlaster AE-5	Speakers & mics
@@ -514,9 +533,9 @@ Creative SoundBlasterX G6	Speakers & mics
 Crucial Ballistix	RAM
 CRYORIG H7 Quad Lumi	Coolers & fans
 Dark Project KD3B V2	Keyboards
-Das Keyboard Q4 RGB	Keyboards
-Das Keyboard Q5 RGB	Keyboards
-Das Keyboard Q5S RGB	Keyboards
+Das Keyboard 4Q RGB	Keyboards
+Das Keyboard 5Q RGB	Keyboards
+Das Keyboard 5QS RGB	Keyboards
 DDP	LED strips & ambilight
 Debug Controllers	LED strips & ambilight
 DeepRGB C16 V5	LED strips & ambilight
@@ -544,6 +563,7 @@ Dell G Series LED Controller	Keyboards
 DMX	LED strips & ambilight
 Dream Cheeky Webmail Notifier	Accessories
 Ducky One 2 RGB TKL	Keyboards
+Ducky One Series RGB	Keyboards
 Ducky Shine 7/Ducky One 2 RGB	Keyboards
 Dygma Raise	Keyboards
 E1.31	LED strips & ambilight
@@ -672,6 +692,7 @@ EVision Keyboard 0C45:8520	Keyboards
 EVision Keyboard 320F:5000	Keyboards
 EVision Keyboard 320F:502A	Keyboards
 EVision Keyboard 320F:5041	Keyboards
+EVision Keyboard 320F:5055	Keyboards
 EVision Keyboard 320F:505B	Keyboards
 EVision Keyboard 320F:5064	Keyboards
 EVision Keyboard 320F:5078	Keyboards
@@ -681,6 +702,9 @@ Faustus	Laptops
 Fnatic miniStreak	Keyboards
 Fnatic Streak	Keyboards
 Fnatic Streak65	Keyboards
+Fractal Design Scape	Headsets
+Fractal Design Scape (Wired)	Headsets
+Framework Desktop	Motherboards
 Gainward GeForce GTX 1080 Phoenix	Graphics cards
 Gainward GeForce GTX 1080 Ti Phoenix	Graphics cards
 Gainward GeForce GTX 1660 SUPER Ghost	Graphics cards
@@ -696,6 +720,8 @@ Gainward GeForce RTX 3090 Phoenix	Graphics cards
 Gainward GeForce RTX 3090 Ti Phantom	Graphics cards
 Gainward GeForce RTX 4080 Phantom GS	Graphics cards
 Gainward GeForce RTX 4090 Phantom	Graphics cards
+Gainward GeForce RTX 5070 Ti Phoenix	Graphics cards
+Gainward GeForce RTX 5070 Ti Phoenix-S	Graphics cards
 Gainward GeForce RTX 5080 Phoenix	Graphics cards
 GaiZhongGai 17 PRO	Keypads
 GaiZhongGai 17+4+Touch PRO	Keypads
@@ -710,12 +736,15 @@ GALAX GeForce RTX 2070 SUPER EX Gamer Black	Graphics cards
 GALAX GeForce RTX 3070 1-Click OC	Graphics cards
 GALAX GeForce RTX 3080 SG	Graphics cards
 GALAX GeForce RTX 5070 Ti EX Gamer 1-Click OC	Graphics cards
+GALAX GeForce RTX 5080 1-Click OC	Graphics cards
 GameSir Nova 2 Lite	Gamepads
 GameSir Nova 2 Lite (Wireless)	Gamepads
 Genesis Thor 300	Mice
 Genesis Xenon 200	Mice
 Gigabyte Aorus 15BKF Backlight	Laptops
 Gigabyte Aorus 15BKF Keyboard	Laptops
+Gigabyte Aorus 16X Backlight	Laptops
+Gigabyte Aorus 16X Keyboard	Laptops
 Gigabyte Aorus 17X Backlight	Laptops
 Gigabyte Aorus 17X Keyboard	Laptops
 Gigabyte AORUS ATC800	Coolers & fans
@@ -796,6 +825,7 @@ Gigabyte GeForce RTX 2070 Windforce	Graphics cards
 Gigabyte GeForce RTX 2080 Gaming OC	Graphics cards
 Gigabyte GeForce RTX 2080 SUPER Gaming OC	Graphics cards
 Gigabyte GeForce RTX 2080 Ti GAMING OC	Graphics cards
+Gigabyte GeForce RTX 2080 Windforce	Graphics cards
 Gigabyte GeForce RTX 3050 Gaming OC	Graphics cards
 Gigabyte GeForce RTX 3060 EAGLE LHR V2	Graphics cards
 Gigabyte GeForce RTX 3060 EAGLE OC	Graphics cards
@@ -885,6 +915,7 @@ Gigabyte GTX 1050 G1 Gaming	Graphics cards
 Gigabyte Radeon RX 6700 XT EAGLE 12G	Graphics cards
 Gigabyte Radeon RX 6700 XT GAMING OC 12G	Graphics cards
 Gigabyte Radeon RX 6750 XT GAMING OC 12G	Graphics cards
+Gigabyte Radeon RX 6800 GAMING OC	Graphics cards
 Gigabyte Radeon RX 6800 XT GAMING OC	Graphics cards
 Gigabyte Radeon RX 6900 XT GAMING OC	Graphics cards
 Gigabyte Radeon RX 7600 GAMING OC 8G	Graphics cards
@@ -947,9 +978,11 @@ HyperX Pulsefire Surge	Mice
 HyperX Pulsefire Surge (HP)	Mice
 HyperX QuadCast 2 S	Speakers & mics
 HyperX Quadcast S	Speakers & mics
+HYTE CNVS	Mousemats
 HYTE Keeb TKL	Keyboards
 HYTE Mousemat	Mousemats
-HYTE Nexus	LED strips & ambilight
+HYTE Nexus Portal NP50	LED strips & ambilight
+HYTE THICC Q60	Coolers & fans
 iGame GeForce RTX 2070 SUPER Advanced OC-V	Graphics cards
 iGame GeForce RTX 3060 Advanced OC 12G L-V	Graphics cards
 iGame GeForce RTX 3060 Ti Advanced OC-V	Graphics cards
@@ -963,6 +996,7 @@ iGame GeForce RTX 3070 Ultra W OC-V	Graphics cards
 iGame GeForce RTX 3080 Advanced OC 10G-V	Graphics cards
 iGame GeForce RTX 3080 Ti Advanced OC-V	Graphics cards
 iGame GeForce RTX 3080 Ultra W OC 10G LHR-V	Graphics cards
+iGame GeForce RTX 4060 Ti Advanced OC 16G	Graphics cards
 iGame GeForce RTX 4070 SUPER Ultra W OC	Graphics cards
 iGame GeForce RTX 4070 SUPER Ultra W OC-V	Graphics cards
 iGame GeForce RTX 4070 Ti Advanced OC-V	Graphics cards
@@ -974,6 +1008,7 @@ iGame GeForce RTX 4080 Ultra W OC-V	Graphics cards
 iGame GeForce RTX 4090 Advanced OC-V	Graphics cards
 iGame GeForce RTX 4090 Neptune OC-V	Graphics cards
 iGame GeForce RTX 5060 Ti Ultra W DUO OC	Graphics cards
+iGame GeForce RTX 5060 Ultra W DUO OC	Graphics cards
 iGame GeForce RTX 5060 Ultra W OC	Graphics cards
 iGame GeForce RTX 5070 Ti Ultra W OC	Graphics cards
 iGame GeForce RTX 5070 Ultra W OC-V	Graphics cards
@@ -986,6 +1021,7 @@ JGINYUE Internal USB ControllerV2	Motherboards
 JPU ELITE	LED strips & ambilight
 JSAUX RGB Docking Station	Accessories
 KasaSmart	Lights
+KeebMonkey WK870	Keyboards
 Keychron Gaming Keyboard 1	Keyboards
 Keychron RGB QMK/ZMK Keyboard	Keyboards
 KFA2 GeForce RTX 2070 EX	Graphics cards
@@ -996,6 +1032,7 @@ KFA2 GeForce RTX 2080 Ti EX OC	Graphics cards
 KFA2 GeForce RTX 4080 SG 1-Click OC	Graphics cards
 Kingston Fury DDR4 DRAM	RAM
 Kingston Fury DDR5 DRAM	RAM
+Klipsch ProMedia Lumina	Speakers & mics
 LED Strip	LED strips & ambilight
 Lego Dimensions Toypad Base	LED strips & ambilight
 Lenovo	Motherboards
@@ -1091,6 +1128,8 @@ MNT Reform Keyboard	Keyboards
 Mountain Everest	Keyboards
 Mountain Everest 60	Keyboards
 MSI 3-Zone Laptop	Laptops
+MSI Clutch GM11 controller	Mice
+MSI Function LED Super-IO	Motherboards
 MSI GE68HX Keyboard	Keyboards
 MSI GE68HX Lightbar	LED strips & ambilight
 MSI GeForce GTX 1070 Gaming X	Graphics cards
@@ -1332,6 +1371,7 @@ MSI Mystic Light MS_7E81	Motherboards
 MSI Mystic Light MS_7E86	Motherboards
 MSI Mystic Light MS_905D	Motherboards
 MSI Mystic Light MS_B926	Motherboards
+MSI Mystic Light SMBus	Motherboards
 MSI Mystic Light X870	Motherboards
 MSI Optix controller	LED strips & ambilight
 MSI Radeon RX 5600 XT Gaming X	Graphics cards
@@ -1365,6 +1405,7 @@ Nollie 28 L2	LED strips & ambilight
 Nollie 32_OS2	LED strips & ambilight
 Nollie 32_OS2_1	LED strips & ambilight
 Nollie 32CH	LED strips & ambilight
+Nollie 8 Plus	LED strips & ambilight
 Nollie 8_OS2	LED strips & ambilight
 Nollie 8_OS2_1	LED strips & ambilight
 Nollie 8CH	LED strips & ambilight
@@ -1378,7 +1419,8 @@ NZXT Hue 2	LED strips & ambilight
 NZXT Hue 2 Ambient	LED strips & ambilight
 NZXT Hue 2 Motherboard	LED strips & ambilight
 NZXT Hue+	LED strips & ambilight
-NZXT Kraken 2024 ELITE Series RGB	LED strips & ambilight
+NZXT Kraken 2024 ELITE Series RGB	Coolers & fans
+NZXT Kraken 2024 Plus	Coolers & fans
 NZXT Kraken M2	Coolers & fans
 NZXT Kraken X2	Coolers & fans
 NZXT Kraken X3 Series	LED strips & ambilight
@@ -1399,13 +1441,20 @@ Palit GeForce RTX 2070 SUPER Jetstream	Graphics cards
 Palit GeForce RTX 3060	Graphics cards
 Palit GeForce RTX 3060 LHR	Graphics cards
 Palit GeForce RTX 3060 Ti	Graphics cards
+Palit GeForce RTX 3060 Ti Dual	Graphics cards
 Palit GeForce RTX 3060 Ti LHR	Graphics cards
 Palit GeForce RTX 3070	Graphics cards
+Palit GeForce RTX 3070 Gamerock LHR	Graphics cards
 Palit GeForce RTX 3070 LHR	Graphics cards
 Palit GeForce RTX 3070 Ti	Graphics cards
+Palit GeForce RTX 3070 Ti GamingPro	Graphics cards
 Palit GeForce RTX 3080	Graphics cards
+Palit GeForce RTX 3080 12GB GamingPro	Graphics cards
+Palit GeForce RTX 3080 Gamerock	Graphics cards
+Palit GeForce RTX 3080 Gamerock LHR	Graphics cards
 Palit GeForce RTX 3080 LHR	Graphics cards
 Palit GeForce RTX 3080 Ti	Graphics cards
+Palit GeForce RTX 3080 Ti Gamerock	Graphics cards
 Palit GeForce RTX 3090	Graphics cards
 Palit GeForce RTX 3090 Gamerock	Graphics cards
 Palit GeForce RTX 3090 Ti Gamerock	Graphics cards
@@ -1444,6 +1493,7 @@ PNY GeForce RTX 4080 SUPER XLR8 VERTO	Graphics cards
 PNY GeForce RTX 4080 XLR8 UPRISING	Graphics cards
 PNY GeForce RTX 4080 XLR8 VERTO	Graphics cards
 PNY GeForce RTX 4080 XLR8 Verto Epic-X	Graphics cards
+PNY GeForce RTX 4080 XLR8 VERTO Epic-X RGB	Graphics cards
 PNY GeForce RTX 4090 XLR8 VERTO	Graphics cards
 PNY GeForce RTX 4090 XLR8 Verto Epic-X	Graphics cards
 PNY GeForce RTX 4090 XLR8 Verto Epic-X OC	Graphics cards
@@ -1485,6 +1535,8 @@ Razer Basilisk V3 Pro 35K (Wireless)	Mice
 Razer Basilisk V3 Pro 35K Phantom Green (Wired)	Mice
 Razer Basilisk V3 Pro 35K Phantom Green (Wireless)	Mice
 Razer Basilisk V3 X HyperSpeed	Mice
+Razer Basilisk V4 Pro (Wired)	Mice
+Razer Basilisk V4 Pro (Wireless)	Mice
 Razer Blackwidow 2019	Keyboards
 Razer Blackwidow Chroma	Keyboards
 Razer Blackwidow Chroma Tournament Edition	Keyboards
@@ -1628,6 +1680,7 @@ Razer Mamba Tournament Edition	Mice
 Razer Mouse Bungee V3 Chroma	Accessories
 Razer Mouse Dock Chroma	Accessories
 Razer Mouse Dock Pro	Accessories
+Razer Mouse Dock V2 Pro	Accessories
 Razer Naga Chroma	Mice
 Razer Naga Classic	Mice
 Razer Naga Epic Chroma	Mice
@@ -1673,11 +1726,15 @@ Redragon M716 Inquisitor	Mice
 Redragon M801 Sniper	Mice
 Redragon M808 Storm	Mice
 Redragon M810 Taipan	Mice
+Redragon M901-K-2 Perdition	Mice
+Redragon M901P-KS	Mice
+Redragon M901P-KS (Wireless)	Mice
 Redragon M908 Impact	Mice
 Redragon M914 NIX	Mice
 Redragon M914 NIX (Wireless)	Mice
 Redragon M921 Azzinoth	Mice
 Redragon M987 Reaping	Mice
+Retroid/AYN RGB	Gamepads
 Robobloq Monitor Light Strip	LED strips & ambilight
 Roccat Burst Core	Mice
 Roccat Burst Pro	Mice
@@ -1690,6 +1747,7 @@ Roccat Kone Pro	Mice
 Roccat Kone Pro Air	Mice
 Roccat Kone Pro Air (Wired)	Mice
 Roccat Kone XP	Mice
+Roccat Kone XTD	Mice
 Roccat Kova	Mice
 Roccat Magma	Keyboards
 Roccat Magma Mini	Keyboards
@@ -1708,6 +1766,7 @@ RTL9201	Cases & storage
 RTL9209	LED strips & ambilight
 RTL9210	Cases & storage
 RTL9220	Cases & storage
+Sapphire PURE RX 7700 XT Frostpunk 2	Graphics cards
 Sapphire Radeon RX 470/480 Nitro+	Graphics cards
 Sapphire Radeon RX 5500 XT Nitro+	Graphics cards
 Sapphire Radeon RX 570/580/590 Nitro+	Graphics cards
@@ -1925,19 +1984,19 @@ ZOTAC GAMING GeForce RTX 2080 SUPER Twin Fan	Graphics cards
 ZOTAC GAMING GeForce RTX 2080 Ti AMP	Graphics cards
 ZOTAC GAMING GeForce RTX 3070 AMP Holo LHR	Graphics cards
 ZOTAC GAMING GeForce RTX 3070 Ti	Graphics cards
-ZOTAC GAMING GeForce RTX 3070 Ti Trinity OC/AMP Holo	Coolers & fans
-ZOTAC GAMING GeForce RTX 3080 12GB Trinity OC LHR	Coolers & fans
+ZOTAC GAMING GeForce RTX 3070 Ti Trinity OC/AMP Holo	Graphics cards
+ZOTAC GAMING GeForce RTX 3080 12GB Trinity OC LHR	Graphics cards
 ZOTAC GAMING GeForce RTX 3080 AMP Holo	Graphics cards
 ZOTAC GAMING GeForce RTX 3080 AMP Holo LHR	Graphics cards
 ZOTAC GAMING GeForce RTX 3080 Ti AMP Holo	Graphics cards
-ZOTAC GAMING GeForce RTX 3080 Trinity LHR	Coolers & fans
-ZOTAC GAMING GeForce RTX 3080 Trinity OC	Coolers & fans
+ZOTAC GAMING GeForce RTX 3080 Trinity LHR	Graphics cards
+ZOTAC GAMING GeForce RTX 3080 Trinity OC	Graphics cards
 ZOTAC GAMING GeForce RTX 3090 AMP Extreme Holo	Graphics cards
-ZOTAC GAMING GeForce RTX 3090 Trinity	Coolers & fans
-ZOTAC GAMING GeForce RTX 4070 Ti Trinity OC	Coolers & fans
+ZOTAC GAMING GeForce RTX 3090 Trinity	Graphics cards
+ZOTAC GAMING GeForce RTX 4070 Ti Trinity OC	Graphics cards
 ZOTAC GAMING GeForce RTX 4080 AMP Extreme AIRO	Graphics cards
 ZOTAC GAMING GeForce RTX 4090 AMP Extreme AIRO	Graphics cards
-ZOTAC GAMING GeForce RTX 4090 Trinity OC	Coolers & fans
+ZOTAC GAMING GeForce RTX 4090 Trinity OC	Graphics cards
 ZOTAC GAMING GeForce RTX 5080 AMP Extreme INFINITY	Graphics cards
 ZOTAC GAMING GeForce RTX 5090 D SOLID OC	Graphics cards
 ZOTAC GAMING GeForce RTX 5090 SOLID OC	Graphics cards

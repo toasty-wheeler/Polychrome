@@ -54,11 +54,22 @@ pub fn models() -> &'static [Model] {
         for name in super::corsair::models() {
             pic(name.into(), 480, 480, true);
         }
+        for (name, size, round) in super::jpeg_hid::models() {
+            pic(format!("{name} screen"), size, size, round);
+        }
+        for name in super::steelseries::models() {
+            pic(format!("{name} screen"), super::steelseries::W, super::steelseries::H, false);
+        }
+        for (name, w, h) in super::bulk_lcd::models() {
+            pic(format!("{name} screen"), w, h, false);
+        }
         pic("Gigabyte AORUS graphics card LCD".into(), crate::devices::aorus_lcd::W as u32, crate::devices::aorus_lcd::H as u32, false);
         pic("HM HUB screen".into(), crate::devices::hmhub::W as u32, crate::devices::hmhub::H as u32, false);
         for (name, readouts) in super::deepcool::models() {
             v.push(Model { id: slug(name), name: name.into(), w: 0, h: 0, round: false, readouts });
         }
+        let my = super::bulk_lcd::MYSTIQUE_NAME;
+        v.push(Model { id: slug(my), name: my.into(), w: 0, h: 0, round: false, readouts: super::bulk_lcd::MYSTIQUE_READOUTS });
         v
     })
 }

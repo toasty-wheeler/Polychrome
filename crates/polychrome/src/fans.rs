@@ -179,8 +179,14 @@ pub enum CurveKind {
     /// A straight line from (temp_min, speed_min) to (temp_max, speed_max),
     /// flat outside it.
     Linear { source: String, temp_min: f32, temp_max: f32, speed_min: f32, speed_max: f32 },
-    /// Points (temperature, speed %), joined by straight lines.
-    Graph { source: String, points: Vec<[f32; 2]> },
+    /// Points (temperature, speed %), joined by straight lines, or by a
+    /// smooth curve that never overshoots them (`smooth`, shown as "Curved").
+    Graph {
+        source: String,
+        points: Vec<[f32; 2]>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        smooth: bool,
+    },
     /// Combines other curves.
     Mix { curves: Vec<String>, func: MixFunc },
     /// Always the same speed.
@@ -208,9 +214,21 @@ impl CurveKind {
         }
     }
 
+    /// Switch to another type. Graph and Curved keep their points.
+    pub fn change_to(&mut self, kind: &str) {
+        match self {
+            CurveKind::Graph { smooth, .. } if kind == "Graph" || kind == "Curved" => *smooth = kind == "Curved",
+            _ => {
+                let src = self.source().unwrap_or("").to_string();
+                *self = new_curve(String::new(), kind, &src).kind;
+            }
+        }
+    }
+
     pub fn label(&self) -> &'static str {
         match self {
             CurveKind::Linear { .. } => "Linear",
+            CurveKind::Graph { smooth: true, .. } => "Curved",
             CurveKind::Graph { .. } => "Graph",
             CurveKind::Mix { .. } => "Mix",
             CurveKind::Fixed { .. } => "Fixed",
@@ -227,7 +245,8 @@ impl CurveKind {
                 let f = ((t - temp_min) / (temp_max - temp_min)).clamp(0.0, 1.0);
                 speed_min + (speed_max - speed_min) * f
             }
-            CurveKind::Graph { points, .. } => graph_at(points, t),
+            CurveKind::Graph { points, smooth: false, .. } => graph_at(points, t),
+            CurveKind::Graph { points, smooth: true, .. } => smooth_at(points, t),
             CurveKind::Fixed { speed } => *speed,
             CurveKind::Mix { .. } => 0.0,
         }
@@ -252,12 +271,63 @@ fn graph_at(points: &[[f32; 2]], t: f32) -> f32 {
     points.last().unwrap()[1]
 }
 
+/// A smooth curve through the points (monotone cubic, Fritsch-Carlson): it
+/// passes through every point, eases in and out of them, and never rises
+/// above or dips below its neighbours, so the fan never overshoots a point.
+fn smooth_at(points: &[[f32; 2]], t: f32) -> f32 {
+    let n = points.len();
+    if n < 3 {
+        return graph_at(points, t);
+    }
+    if t <= points[0][0] {
+        return points[0][1];
+    }
+    if t >= points[n - 1][0] {
+        return points[n - 1][1];
+    }
+    // Slopes of each segment, then a tangent at each point.
+    let d: Vec<f32> = points.windows(2).map(|w| {
+        let dx = w[1][0] - w[0][0];
+        if dx <= 0.0 { 0.0 } else { (w[1][1] - w[0][1]) / dx }
+    }).collect();
+    let mut m = vec![0.0f32; n];
+    m[0] = d[0];
+    m[n - 1] = d[n - 2];
+    for i in 1..n - 1 {
+        m[i] = if d[i - 1] * d[i] <= 0.0 { 0.0 } else { (d[i - 1] + d[i]) / 2.0 };
+    }
+    for i in 0..n - 1 {
+        if d[i] == 0.0 {
+            m[i] = 0.0;
+            m[i + 1] = 0.0;
+        } else {
+            let (a, b) = (m[i] / d[i], m[i + 1] / d[i]);
+            let s = a * a + b * b;
+            if s > 9.0 {
+                let k = 3.0 / s.sqrt();
+                m[i] = k * a * d[i];
+                m[i + 1] = k * b * d[i];
+            }
+        }
+    }
+    let i = points.windows(2).position(|w| t <= w[1][0]).unwrap_or(n - 2);
+    let ([x0, y0], [x1, y1]) = (points[i], points[i + 1]);
+    let h = x1 - x0;
+    if h <= 0.0 {
+        return y1;
+    }
+    let u = (t - x0) / h;
+    let (u2, u3) = (u * u, u * u * u);
+    (2.0 * u3 - 3.0 * u2 + 1.0) * y0 + (u3 - 2.0 * u2 + u) * h * m[i] + (-2.0 * u3 + 3.0 * u2) * y1 + (u3 - u2) * h * m[i + 1]
+}
+
 /// A new curve with sensible defaults.
 pub fn new_curve(name: String, kind: &str, source: &str) -> FanCurve {
     let kind = match kind {
-        "Graph" => CurveKind::Graph {
+        "Graph" | "Curved" => CurveKind::Graph {
             source: source.into(),
             points: vec![[30.0, 25.0], [50.0, 40.0], [65.0, 65.0], [80.0, 100.0]],
+            smooth: kind == "Curved",
         },
         "Mix" => CurveKind::Mix { curves: Vec::new(), func: MixFunc::Max },
         "Fixed" => CurveKind::Fixed { speed: 50.0 },
@@ -525,7 +595,7 @@ pub fn import_fan_control(text: &str) -> Result<Imported, String> {
                 })
                 .collect();
             points.sort_by(|a, b| a[0].total_cmp(&b[0]));
-            CurveKind::Graph { source: src(c), points }
+            CurveKind::Graph { source: src(c), points, smooth: false }
         } else if let (Some(a), Some(b)) = (num(c, "MinimumTemperature"), num(c, "MaximumTemperature")) {
             CurveKind::Linear {
                 source: src(c),
@@ -537,7 +607,7 @@ pub fn import_fan_control(text: &str) -> Result<Imported, String> {
         } else if let (Some(a), Some(b)) = (num(c, "IdleTemperature"), num(c, "LoadTemperature")) {
             // Fan Control's trigger curve: idle speed until the load temperature.
             let (lo, hi) = (num(c, "IdleFanSpeed").unwrap_or(30.0), num(c, "LoadFanSpeed").unwrap_or(100.0));
-            CurveKind::Graph { source: src(c), points: vec![[a, lo], [b, lo], [b + 0.1, hi]] }
+            CurveKind::Graph { source: src(c), points: vec![[a, lo], [b, lo], [b + 0.1, hi]], smooth: false }
         } else if let Some(s) = num(c, "Speed").or_else(|| num(c, "FlatSpeed")) {
             CurveKind::Fixed { speed: s }
         } else {
@@ -641,11 +711,29 @@ mod tests {
         assert_eq!(l.at(20.0), 5.0);
         assert_eq!(l.at(90.0), 100.0);
         assert!((l.at(52.5) - 52.5).abs() < 0.01);
-        let g = CurveKind::Graph { source: "t".into(), points: vec![[30.0, 20.0], [50.0, 40.0], [70.0, 100.0]] };
+        let g = CurveKind::Graph { source: "t".into(), points: vec![[30.0, 20.0], [50.0, 40.0], [70.0, 100.0]], smooth: false };
         assert_eq!(g.at(10.0), 20.0);
         assert_eq!(g.at(40.0), 30.0);
         assert_eq!(g.at(60.0), 70.0);
         assert_eq!(g.at(99.0), 100.0);
+
+        // Curved: through every point, between its neighbours, no overshoot.
+        let pts = vec![[30.0, 20.0], [50.0, 40.0], [60.0, 40.0], [70.0, 100.0]];
+        let c = CurveKind::Graph { source: "t".into(), points: pts.clone(), smooth: true };
+        for p in &pts {
+            assert!((c.at(p[0]) - p[1]).abs() < 0.01);
+        }
+        let mut last = 0.0;
+        for k in 0..=200 {
+            let s = c.at(20.0 + k as f32 * 0.3);
+            assert!(s + 1e-3 >= last, "rises only");
+            last = s;
+        }
+        assert!((c.at(55.0) - 40.0).abs() < 0.01, "flat stretch stays flat");
+        let mid = c.at(40.0);
+        assert!(mid > 20.0 && mid < 40.0 && (mid - 30.0).abs() > 0.1, "bends, unlike the straight line");
+        assert_eq!(c.at(10.0), 20.0);
+        assert_eq!(c.at(90.0), 100.0);
     }
 
     #[test]

@@ -100,7 +100,7 @@ changes.
   `razer_zones.rs`. Kraken headset addresses live in `razer_headset.rs`
   (from OpenRazer's `razerkraken_driver`).
 - **Bundled OpenRGB version** (in `package.ps1`): regenerate the detector
-  table from that release's source with
-  `python3 tools/openrgb-detectors/gen.py <OpenRGB source> > crates/polychrome/src/devices/openrgb_detectors.tsv`.
+  table from that build's source with
+  `perl tools/openrgb-detectors/gen.pl <OpenRGB source> > crates/polychrome/src/devices/openrgb_detectors.tsv`.
   Detector names change between OpenRGB releases (capitalisation included),
   so the table must match the bundled build.

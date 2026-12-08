@@ -2,7 +2,10 @@
 //! Lian Li Galahad II LCD / Uni Fan TL LCD / Universal Screen 8.8", Turzx
 //! (Turing) smart screens, Thermalright "Vision" coolers, NZXT Kraken Z and
 //! Elite LCDs and Corsair's LCDs (Capellix, LCD caps, XC7, XD5/XD6, iCUE LINK,
-//! Nautilus), plus DeepCool's "Digital" number displays (readouts rather than
+//! Nautilus), SteelSeries Apex OLEDs, ID-Cooling / ASRock / ASUS SLC IV HID
+//! LCDs, bulk-USB cooler screens (ASUS Ryujin III and Strix Glacial, Trofeo
+//! Vision, ZMatrices, Lian Li HydroShift II OLED Curved), plus DeepCool's
+//! "Digital" and the Mystique number displays (readouts rather than
 //! pictures).
 //!
 //! Each driver turns an RGBA frame into whatever its screen wants (JPEG or
@@ -13,13 +16,17 @@
 //! lian-li-linux (MIT); Thermalright from thermalright-lcd-control
 //! (Apache-2.0); Turzx, NZXT and Corsair are written from the protocol facts
 //! documented by turing-smart-screen-python, liquidctl and OpenLinkHub (GPL;
+//! no code taken); the bulk-USB screens from Nexus's protocol notes (AGPL;
 //! no code taken).
 
 pub mod corsair;
 pub mod deepcool;
 pub mod g19;
+pub mod bulk_lcd;
+pub mod jpeg_hid;
 pub mod kraken;
 pub mod lianli;
+pub mod steelseries;
 pub mod render;
 pub mod thermalright;
 pub mod turzx;
@@ -56,6 +63,15 @@ pub trait Panel: Send {
     }
     /// Give the screen back to its own firmware (when Polychrome lets go).
     fn release(&mut self) {}
+    /// Screens that fall back to their own picture unless frames keep
+    /// coming: how often to send the last one again.
+    fn resend_every(&self) -> Option<std::time::Duration> {
+        None
+    }
+    /// Send the last frame again (see `resend_every`).
+    fn resend(&mut self) -> Result<(), String> {
+        Ok(())
+    }
     /// Round screens: the readings stay inside the circle.
     fn round(&self) -> bool {
         false
@@ -176,6 +192,9 @@ pub fn scan(api: &mut HidApi) -> Vec<Candidate> {
     out.extend(kraken::scan(&ctx));
     out.extend(corsair::scan(&ctx));
     out.extend(deepcool::scan(&ctx));
+    out.extend(steelseries::scan(&ctx));
+    out.extend(jpeg_hid::scan(&ctx));
+    out.extend(bulk_lcd::scan(&ctx));
     out.extend(virtual_screen::candidates());
     out
 }

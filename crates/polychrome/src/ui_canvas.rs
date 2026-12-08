@@ -11,6 +11,8 @@ use crate::settings::DeviceSettings;
 use egui::{PointerButton, Pos2, Rect};
 use std::collections::BTreeSet;
 
+#[path = "ui_background.rs"]
+pub mod background;
 #[path = "ui_nodes.rs"]
 pub mod nodes;
 #[path = "ui_charts.rs"]
@@ -57,6 +59,12 @@ pub enum Drag {
     Wire {
         from: nodes::Port,
     },
+    /// Moving (or, by its corner, resizing) the background box.
+    Background {
+        start: Pos2,
+        orig: [f32; 4],
+        resize: bool,
+    },
 }
 
 #[derive(Default)]
@@ -97,6 +105,10 @@ pub struct CanvasState {
     pub dev_readings: std::collections::HashMap<String, Vec<(String, String)>>,
     /// Graph cards (id, world box) last frame, for self-test input.
     pub chart_boxes: Vec<(u32, (f32, f32, f32, f32))>,
+    /// The background box is selected (its panel shows).
+    pub bg_sel: bool,
+    /// Screen centre of the background's tab last frame, for self-test input.
+    pub bg_tab: Option<Pos2>,
 }
 
 impl CanvasState {
@@ -278,6 +290,9 @@ impl App {
                             .iter()
                             .find(|d| Some(&d.desc.key) == self.selected.as_ref())
                             .cloned();
+                        if sel.is_some() {
+                            self.canvas.bg_sel = false;
+                        }
                         self.multi_note(ui);
                         if let Some(ns) = self.canvas.node_sel.clone() {
                             self.node_panel(ui, ns);
@@ -286,6 +301,7 @@ impl App {
                         match sel {
                             Some(d) if d.desc.backend == "Screen" => self.screen_detail(ui, &d),
                             Some(d) => self.device_detail(ui, &d, snap),
+                            None if self.canvas.bg_sel => self.background_panel(ui, snap),
                             None => self.overview(ui, snap),
                         }
                     });
@@ -371,6 +387,8 @@ impl App {
         }
         ui.add_space(12.0);
         drop(list_scope);
+        self.background_overview(ui, snap);
+        ui.add_space(12.0);
         let _fc = crate::prof::scope("panel: fans controls");
         ui.label(RichText::new("FANS AND TEMPERATURES").size(11.5).color(MUTED).strong());
         self.fans_controls(ui);
@@ -520,7 +538,11 @@ impl App {
             .filter(|it| !it.temps.is_empty())
             .map(|it| (it.d.desc.key.clone(), it.temps.iter().map(|s| (s.id.clone(), fans_now.names.get(&s.id).cloned().unwrap_or_else(|| s.name.clone()))).collect()))
             .collect();
-        let gbox = graph.bbox();
+        let bg = self.settings.lock().unwrap().background.clone();
+        let gbox = match (graph.bbox(), bg.frame()) {
+            (g, Some(f)) => Some(layout::union(g, f)),
+            (g, None) => g,
+        };
         self.canvas.ports = graph.all_ports();
         self.canvas.fan_controls = graph
             .nodes
@@ -557,6 +579,8 @@ impl App {
             .filter(|p| ui.ctx().layer_id_at(*p).map(|l| l.order == egui::Order::Background).unwrap_or(true));
 
         let hit_view = view; // hit tests use this frame's view, even while panning
+        let bg_hit = bg.frame().map(|f| background::rects(hit_view, rect, f));
+        let bg_at = |p: Pos2| bg_hit.as_ref().and_then(|h| h.hit(p, bg.locked));
         let node_at = |p: Pos2| if edit_idx.is_none() { graph.hit(hit_view, rect, p) } else { None };
         let device_at = |p: Pos2| -> Option<usize> {
             if node_at(p).is_some() {
@@ -658,6 +682,10 @@ impl App {
                         self.selected = Some(key);
                         group_drag(&self.canvas.sel, &self.canvas.nodes_sel)
                     }
+                    None if bg_at(origin).is_some_and(|p| p != background::Part::Lock) && !bg.locked => {
+                        self.select_background();
+                        Drag::Background { start: wo, orig: bg.rect, resize: bg_at(origin) == Some(background::Part::Grip) }
+                    }
                     None => {
                         if !add {
                             self.canvas.node_sel = None;
@@ -680,6 +708,19 @@ impl App {
             let free = mods.alt;
             match drag {
                 Drag::Pan => view.offset += resp.drag_delta(),
+                Drag::Background { start, orig, resize } => {
+                    let (dx, dy) = (wp.x - start.x, wp.y - start.y);
+                    let (dx, dy) = if free { (dx, dy) } else { (layout::snap(dx, 0.5), layout::snap(dy, 0.5)) };
+                    let mut st = self.settings.lock().unwrap();
+                    let r = &mut st.background.rect;
+                    if *resize {
+                        r[2] = (orig[2] + dx).max(2.0);
+                        r[3] = (orig[3] + dy).max(2.0);
+                    } else {
+                        r[0] = orig[0] + dx;
+                        r[1] = orig[1] + dy;
+                    }
+                }
                 Drag::Wire { .. } => {}
                 Drag::Devices { start, orig, nodes } => {
                     // Devices snap to half units; nodes alone to quarter units.
@@ -893,11 +934,19 @@ impl App {
                                 self.canvas.node_sel = None;
                             }
                         }
+                        None if bg_at(p) == Some(background::Part::Lock) => {
+                            let mut st = self.settings.lock().unwrap();
+                            st.background.locked = !st.background.locked;
+                            drop(st);
+                            self.mark_dirty();
+                        }
+                        None if bg_at(p).is_some() => self.select_background(),
                         None => {
                             if !add {
                                 self.canvas.sel.clear();
                                 self.selected = None;
                                 self.canvas.nodes_sel.clear();
+                                self.canvas.bg_sel = false;
                             }
                         }
                     },
@@ -931,6 +980,29 @@ impl App {
             order.push(ei);
         }
         let hovered_dev = hover.and_then(device_at);
+        // The background, behind everything.
+        self.canvas.bg_tab = None;
+        if let Some(f) = bg.frame() {
+            let r = background::rects(view, rect, f);
+            let hovered = hovered_dev.is_none() && hover.and_then(|p| r.hit(p, bg.locked)).is_some();
+            let label = format!("Background · {}", bg.fx.effect.label());
+            background::draw(
+                &painter,
+                &r,
+                snap.background.as_ref(),
+                background::Look { label: &label, selected: self.canvas.bg_sel, hovered, locked: bg.locked },
+            );
+            if hovered {
+                tip = Some(match hover.and_then(|p| r.hit(p, bg.locked)) {
+                    Some(background::Part::Lock) if bg.locked => "Locked in place: click to unlock".to_string(),
+                    Some(background::Part::Lock) => "Click to lock the background in place".to_string(),
+                    Some(background::Part::Grip) => "Drag to resize the background".to_string(),
+                    _ if bg.locked => "Background (locked): devices dragged over it play its colours. Click its name for its settings.".to_string(),
+                    _ => "Background: devices dragged over it play its colours. Drag to move it; click for its settings.".to_string(),
+                });
+            }
+            self.canvas.bg_tab = Some(r.tab.center());
+        }
         for &i in &order {
             let it = &items[i];
             let is_edit = edit_idx == Some(i);
@@ -1210,6 +1282,7 @@ let _s = crate::prof::scope("canvas: screen previews");
             } else {
                 self.canvas.sel.clear();
                 self.canvas.nodes_sel.clear();
+                self.canvas.bg_sel = false;
                 self.canvas.node_sel = None;
                 self.selected = None;
             }

@@ -17,6 +17,10 @@ pub struct BulkLink {
     iface: nusb::Interface,
     out: Endpoint<Bulk, Out>,
     inp: Option<Endpoint<Bulk, In>>,
+    /// Other interfaces claimed for `write_to` / `read_from`.
+    more_ifaces: Vec<nusb::Interface>,
+    more_out: Vec<(u8, Endpoint<Bulk, Out>)>,
+    more_in: Vec<(u8, Endpoint<Bulk, In>)>,
 }
 
 impl BulkLink {
@@ -70,7 +74,7 @@ impl BulkLink {
             .endpoint::<Bulk, Out>(out_ep)
             .map_err(|e| format!("endpoint {out_ep:#04x}: {e}"))?;
         let inp = in_ep.and_then(|a| iface.endpoint::<Bulk, In>(a).ok());
-        Ok(BulkLink { _device: device, iface, out, inp })
+        Ok(BulkLink { _device: device, iface, out, inp, more_ifaces: Vec::new(), more_out: Vec::new(), more_in: Vec::new() })
     }
 
     /// Send `data` as one transfer, followed by a zero-length packet when
@@ -119,6 +123,92 @@ impl BulkLink {
             None => {
                 inp.cancel_all();
                 let _ = inp.wait_next_complete(Duration::from_millis(100));
+                Err("no answer from the screen".into())
+            }
+        }
+    }
+
+    /// The claimed interface that holds endpoint `addr` (claiming it on
+    /// first use when it is not the one `open` picked).
+    fn iface_with(&mut self, addr: u8) -> Result<nusb::Interface, String> {
+        let num = {
+            let cfg = self
+                ._device
+                .active_configuration()
+                .map_err(|e| format!("reading USB descriptors: {e}"))?;
+            cfg.interface_alt_settings()
+                .filter(|a| a.alternate_setting() == 0)
+                .find(|a| a.endpoints().any(|e| e.address() == addr))
+                .map(|a| a.interface_number())
+                .ok_or_else(|| format!("no endpoint {addr:#04x} on this device"))?
+        };
+        if num == self.iface.interface_number() {
+            return Ok(self.iface.clone());
+        }
+        if let Some(i) = self.more_ifaces.iter().find(|i| i.interface_number() == num) {
+            return Ok(i.clone());
+        }
+        let i = self
+            ._device
+            .claim_interface(num)
+            .wait()
+            .map_err(|e| driver_hint(&e.to_string()))?;
+        self.more_ifaces.push(i.clone());
+        Ok(i)
+    }
+
+    /// As `write` (no zero-length packet), on another bulk OUT endpoint.
+    pub fn write_to(&mut self, addr: u8, data: &[u8], timeout: Duration) -> Result<(), String> {
+        if addr == self.out.endpoint_address() {
+            return self.write(data, timeout, false);
+        }
+        if !self.more_out.iter().any(|(a, _)| *a == addr) {
+            let ep = self
+                .iface_with(addr)?
+                .endpoint::<Bulk, Out>(addr)
+                .map_err(|e| format!("endpoint {addr:#04x}: {e}"))?;
+            self.more_out.push((addr, ep));
+        }
+        let ep = &mut self.more_out.iter_mut().find(|(a, _)| *a == addr).unwrap().1;
+        let mut buf = ep.allocate(data.len());
+        buf.extend_from_slice(data);
+        ep.submit(buf);
+        match ep.wait_next_complete(timeout) {
+            Some(c) => c.status.map_err(|e| format!("USB write: {e}")),
+            None => {
+                ep.cancel_all();
+                let _ = ep.wait_next_complete(Duration::from_millis(100));
+                Err("the screen stopped taking data".into())
+            }
+        }
+    }
+
+    /// As `read`, on another bulk IN endpoint.
+    pub fn read_from(&mut self, addr: u8, max: usize, timeout: Duration) -> Result<Vec<u8>, String> {
+        if self.inp.as_ref().is_some_and(|i| i.endpoint_address() == addr) {
+            return self.read(max, timeout);
+        }
+        if !self.more_in.iter().any(|(a, _)| *a == addr) {
+            let ep = self
+                .iface_with(addr)?
+                .endpoint::<Bulk, In>(addr)
+                .map_err(|e| format!("endpoint {addr:#04x}: {e}"))?;
+            self.more_in.push((addr, ep));
+        }
+        let ep = &mut self.more_in.iter_mut().find(|(a, _)| *a == addr).unwrap().1;
+        let mps = ep.max_packet_size().max(1);
+        let buf = ep.allocate(max.div_ceil(mps) * mps);
+        ep.submit(buf);
+        match ep.wait_next_complete(timeout) {
+            Some(c) => {
+                c.status.map_err(|e| format!("USB read: {e}"))?;
+                let mut v = c.buffer.into_vec();
+                v.truncate(c.actual_len);
+                Ok(v)
+            }
+            None => {
+                ep.cancel_all();
+                let _ = ep.wait_next_complete(Duration::from_millis(100));
                 Err("no answer from the screen".into())
             }
         }

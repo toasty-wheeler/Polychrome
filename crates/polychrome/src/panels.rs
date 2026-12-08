@@ -440,6 +440,21 @@ fn worker(c: Candidate, sh: Arc<Mutex<Shared>>, stop: Arc<AtomicBool>) {
                 last_preview = Instant::now();
                 publish_preview(&sh, &c.key, &f, &mut preview_n);
             }
+        } else if let Some(every) = p.resend_every() {
+            // Screens that fall back to their own picture without a steady
+            // stream get the last frame again.
+            if last_sent.elapsed() >= every {
+                if let Err(e) = p.resend() {
+                    log::warn!("{}: {e}", c.name);
+                    status(&sh, &c.key, e, false);
+                    failed = true;
+                    break;
+                }
+                last_sent = Instant::now();
+            }
+        }
+        if let Some(every) = p.resend_every() {
+            wait = wait.min(every.saturating_sub(last_sent.elapsed()));
         }
         std::thread::sleep(wait.max(Duration::from_millis(10)));
     }

@@ -222,14 +222,70 @@ impl EffectKind {
 pub type Color = [u8; 3];
 
 /// One ARGB header: how many LEDs, and how many fans they form (0 = strip).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Header {
     pub leds: u32,
     pub fans: u32,
+    /// The product picked for this header (devices::argb_products), with
+    /// how many are chained; `leds` / `fans` follow from it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub product: Option<String>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub count: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+impl Header {
+    pub fn new(leds: u32, fans: u32) -> Self {
+        Header { leds, fans, product: None, count: 0 }
+    }
 }
 
 /// Headers an Aura controller can have.
 pub const MAX_HEADERS: usize = 8;
+
+/// An effect laid behind the devices on the canvas. A device whose LEDs sit
+/// mostly inside its box plays it: each LED takes the colour under it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Background {
+    pub on: bool,
+    pub fx: Fx,
+    /// World box: x, y, width, height (key units). Zero width = not placed yet.
+    pub rect: [f32; 4],
+    /// Locked: the box can't be moved or resized; devices still drag over it.
+    pub locked: bool,
+}
+
+impl Default for Background {
+    fn default() -> Self {
+        Background {
+            on: false,
+            fx: Fx { effect: EffectKind::Wave, ..Fx::default() },
+            rect: [0.0; 4],
+            locked: false,
+        }
+    }
+}
+
+impl Background {
+    /// (x0, y0, x1, y1), when it is on and placed.
+    pub fn frame(&self) -> Option<(f32, f32, f32, f32)> {
+        let [x, y, w, h] = self.rect;
+        (self.on && w > 0.0 && h > 0.0).then_some((x, y, x + w, y + h))
+    }
+
+    /// Whether a device with LEDs at `centres` (world) plays the background:
+    /// more than half of them inside the box.
+    pub fn covers(&self, centres: &[(f32, f32)]) -> bool {
+        let Some((x0, y0, x1, y1)) = self.frame() else { return false };
+        let inside = centres.iter().filter(|(x, y)| *x >= x0 && *x <= x1 && *y >= y0 && *y <= y1).count();
+        !centres.is_empty() && inside * 2 > centres.len()
+    }
+}
 
 /// A device's own effect, run by its firmware.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
@@ -467,6 +523,11 @@ pub struct Settings {
     pub fans: crate::fans::FanSettings,
     /// The drifting colour glow behind the window (off: a plain dark background).
     pub animated_backdrop: bool,
+    /// The background effect on the Devices canvas: devices placed over it
+    /// play the colour under each LED.
+    pub background: Background,
+    /// The desktop wallpaper as an RGB grid (RGB Wallpaper over UDP).
+    pub wallpaper: crate::devices::wallpaper::WallpaperCfg,
 }
 
 impl Default for Settings {
@@ -484,6 +545,8 @@ impl Default for Settings {
             emulator: false,
             emulated: Vec::new(),
             fans: Default::default(),
+            background: Background::default(),
+            wallpaper: Default::default(),
         }
     }
 }

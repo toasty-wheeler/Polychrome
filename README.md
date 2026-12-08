@@ -46,7 +46,33 @@ Double-click a device (or *Select LEDs*) to pick individual keys or LEDs
 (click, Ctrl-click or drag a box). Effects then apply only to them, and you can
 drag them into place. Undo and redo cover every change.
 
+ARGB headers (motherboard and hub) can't report what is plugged into them, so
+each header has a searchable list of about 220 fans, AIO pumps, strips, cable
+extensions and cases with their LED counts: pick yours and how many are
+chained, and the header gets the right LED count and is drawn as fan rings
+or a strip. You can still set the LEDs by hand.
+
 ![Selecting LEDs on the motherboard](docs/screenshots/layout-edit.png)
+
+### Background and wallpaper
+
+Turn on the *Background effect* (overview panel, or *Edit* on it) and one
+effect plays in a box behind the devices. Drag a device over it and each of
+its LEDs takes the colour under it; drag it off and it plays its own effect
+again. Move the box and resize it by its corner, or lock it in place (the
+padlock on its tab) so it stays put while you drag devices over it. Games
+still take over devices that follow them.
+
+*Wallpaper as an RGB device* turns your desktop wallpaper into a grid of
+lights (16:9, 21:9, 32:9 and more, from 8 × 6 up to 256 × 72) that sits on
+the grid like any device: put it over the background, or give it its own
+effect. Polychrome streams the grid to
+[RGB Wallpaper](https://github.com/qiangqiang101/RGB-Wallpaper/releases),
+which runs as the wallpaper in Wallpaper Engine or Lively Wallpaper and draws
+the lights (shape, gap, blur, a cover image, and an idle effect for when
+Polychrome is closed). It speaks the same UDP format as the
+[OpenRGB Wallpaper Engine](https://github.com/qiangqiang101/OpenRGB-Wallpaper-Engine)
+plugin, so no OpenRGB plugin is needed.
 
 ### Effects
 
@@ -177,7 +203,9 @@ screens, Wi-Fi lights, and the bundled OpenRGB.
 ## Supported devices
 
 Polychrome drives the devices below itself, and hundreds more through the
-bundled OpenRGB 1.1. **To check whether your device works, look it up in
+bundled OpenRGB (a development build, master 86938c5: OpenRGB 1.1 plus about
+60 newer devices such as RTX 50 cards and HYTE's CNVS, NP50 and THICC Q60).
+**To check whether your device works, look it up in
 [OpenRGB's supported devices list](https://openrgb.org/devices_1.1.html)**
 (filter by type: graphics cards, motherboards, RAM, mice, keyboards, coolers,
 LED strips and more). Anything marked supported there shows up in Polychrome.
@@ -209,6 +237,14 @@ LED strips and more). Anything marked supported there shows up in Polychrome.
 | NZXT Kraken Z, Kraken 2023 / Elite, 2024 Elite / Plus screens | Pictures and GIFs stored in the cooler (no live stream), or its own liquid screen | Untested (protocol from liquidctl) |
 | Corsair Elite Capellix LCD and LCD caps, Nautilus LCD cap, iCUE LINK LCD, XC7 / XD5 / XD6 Elite LCD | HID, JPEG frames | Untested (protocol from OpenLinkHub) |
 | DeepCool Digital number displays: AK400/500/500S/620 Digital (and SE), AK Digital Pro, AK G2 / AK700 Digital NYX, AG400/620, LS520/720 SE, LD240/360, LQ240/360, Assassin IV VC Vision, Morpheus; CH170 / CH270 / CH360 / CH560 / CH690 / CH510 Mesh Digital cases | HID: CPU / GPU temperature, usage, power, clock or fan speed, °C or °F | Untested (protocol from deepcool-digital-linux) |
+| SteelSeries Apex OLED keyboards (Apex Pro TKL 2023 / Gen 3, Apex Pro, Apex 7, Apex 5) | HID, 128×40 one-bit frames | Untested |
+| ID-Cooling FX-LCD, ASRock AIO LCD, ASUS ROG Strix SLC IV LCD (cooler screens) | HID, JPEG frames | Untested |
+| ASUS ROG Ryujin III, ASUS ROG Strix Glacial, Trofeo Vision, ZMatrices, Mystique (numbers display), Lian Li HydroShift II OLED Curved (cooler screens) | USB bulk frames; the Curved also gets its 35 edge LEDs | Untested (protocol facts from Nexus) |
+| HYTE Smart Hub, iBUYPOWER MiniHub (ARGB hubs) | USB serial, 4 ARGB headers | Untested (protocol facts from Nexus) |
+| iBUYPOWER Chimera KM7 / KM10 keyboards and mice, MK9, MK9 Pro, MEK 4 | HID feature reports | Untested (protocol facts from Nexus) |
+| Lian Li Uni Fan TL controller, TL / SL-INF LCD Flex fans, P28 V2 fans | HID / USB bulk; TL controller fans one colour each | Untested (protocol facts from Nexus) |
+| Asiahorse Umbra V2 (10-port ARGB controller) | HID, LED counts read from the controller | Untested (protocol facts from Nexus) |
+| Corsair Galleon 100 SD (keyboard lighting; not its Stream Deck keys) | HID, per key | Untested (protocol facts from Nexus) |
 | Wi-Fi lights: Govee, Philips Hue, Nanoleaf, WLED, Yeelight, WiZ, LIFX, Kasa, Elgato | Settings → Wi-Fi lights scans the network and pairs them, then the bundled OpenRGB drives them | Untested on real lights (pairing and set-up tested against simulated devices) |
 | RAM, other graphics cards, and anything else OpenRGB knows ([list](https://openrgb.org/devices_1.1.html)) | Bundled OpenRGB (SDK server) | Tested |
 | Motherboard fans and temperatures | LibreHardwareMonitor (helper process) | Tested |
@@ -244,10 +280,12 @@ Treat them as rough and check each list for your exact model.
 | Program | Devices | How the number was reached |
 |---|---|---|
 | [SignalRGB](https://signalrgb.com/devices) | about 2,400 | Entries in its device page (2,407 device IDs, December 2026; a model with several USB IDs counts more than once). It advertises "6,000+", but the page lists about 2,400 |
-| Polychrome | about 2,260 | Everything OpenRGB 1.1 detects (about 1,900, through the bundled copy), plus about 340 it drives itself: 220 Razer models, 64 cooler / case / keyboard screens, 41 Skydimo strips, 4 lit monitors, ASUS Aura USB, RGB Fusion GPUs, NZXT Kraken, Gravastar and more. Counted from its virtual device list |
-| [OpenRGB 1.1](https://openrgb.org/devices_1.1.html) | about 1,900 | Device names in its detectors (1,943, or 1,895 once variants that differ only by USB ID are merged) |
+| Polychrome | about 2,320 | Everything its bundled OpenRGB build detects (about 1,950), plus about 370 it drives itself: 220 Razer models, 78 cooler / case / keyboard screens, 41 Skydimo strips, 4 lit monitors, ARGB hubs (HYTE, iBUYPOWER, Asiahorse), iBUYPOWER keyboards and mice, Lian Li fans, ASUS Aura USB, RGB Fusion GPUs, NZXT Kraken, Corsair Galleon, Gravastar and more. Counted from its virtual device list |
+| [OpenRGB](https://openrgb.org/devices_1.1.html) | about 1,900 (1.1), about 1,950 (current development build) | Device names in its detectors: 1,943 in 1.1 (1,895 once variants that differ only by USB ID are merged); 2,002 in master 86938c5 |
 | [Aurora](https://github.com/Aurora-RGB/Aurora/wiki/Supported-Devices) | No count published | Its own support covers 9 brands (Asus, Bloody, Corsair, Alienware / LightFX, Logitech, Razer, Sony DS4 / DualSense, Wooting, Yeelight), several through the vendor's app. With OpenRGB running it also lights OpenRGB's about 1,900 |
 | [Artemis](https://github.com/DarthAffe/RGB.NET) | No count published | 13 RGB.NET providers (Asus, Cooler Master, Corsair, DMX, Logitech, MSI, Novation, Pico Pi, Razer, SteelSeries, WLED, WS281x, Wooting), most through the vendor's app. With OpenRGB running it also lights OpenRGB's about 1,900 |
+| [Nexus](https://hellonexus.com/) | No count published | Lights OpenRGB's catalogue (about 1,950) through its own headless OpenRGB fork, plus its own drivers for cooler screens, ARGB hubs, iBUYPOWER keyboards, Lian Li fans and a few more. Polychrome now drives those extra devices too |
+| [RGBJunkie](https://rgbjunkie.com/) Lights3D | No count published | Free, Windows, in alpha (v0.2.23, December 2026): USB keyboards, mice, fans, strips, RAM and WLED placed on a 3D desk. Its [supported gear list](https://rgbjunkie.com/RGBJunkieLights3D/supported/) is searchable by brand and type but shows no total |
 
 Polychrome also uses Aurora's per-key layouts for 62 keyboards and about 30
 other devices; those are layouts for devices it already drives, not extra
@@ -304,7 +342,7 @@ and, for motherboard sensors, the PawnIO driver.
 ```
 
 builds `Polychrome\Polychrome.exe`, the 64- and 32-bit bridge DLLs and the
-sensor helper, and downloads OpenRGB 1.1 (hash-checked) into
+sensor helper, and downloads an OpenRGB development build (hash-checked) into
 `Polychrome\openrgb\`. Needs Rust with the `i686-pc-windows-msvc` target, and
 the .NET SDK for the sensor helper. `cargo test --workspace` runs the tests;
 the shim test loads the built DLL, so build it first
@@ -350,6 +388,15 @@ these projects for everything they've proved possible:
 * [liquidctl](https://github.com/liquidctl/liquidctl): NZXT Kraken lighting
 * [whiwoon/aorus-rtx30-lcd](https://github.com/whiwoon/aorus-rtx30-lcd): AORUS
   LCD Edge View
+* [Nexus](https://github.com/hello-nexus/nexus): protocol facts for the cooler
+  screens, ARGB hubs, iBUYPOWER keyboards and Lian Li fans it drives itself,
+  and the list of ARGB fans, pumps and strips with their LED counts
+* A big thank you to [RGBJunkie](https://rgbjunkie.com/) for its free RGB
+  tools (Hub, Lights3D, HUD, Macros and the browser effect builders) and for
+  pushing what a home RGB setup can look like; RGB Wallpaper works with it too
+* [RGB Wallpaper](https://github.com/qiangqiang101/RGB-Wallpaper) and
+  [OpenRGB Wallpaper Engine](https://github.com/qiangqiang101/OpenRGB-Wallpaper-Engine):
+  the wallpaper that draws the grid, and its UDP format
 * [Skydimo controller plugins](https://github.com/Skydimo-Team/Controller.SkydimoDevice)
   (MIT): Skydimo strip protocol
 * [lian-li-linux](https://github.com/sgtaziz/lian-li-linux),

@@ -127,3 +127,37 @@ pub fn open(api: &HidApi, path: &std::ffi::CStr) -> Result<(DeviceDesc, Box<dyn 
     };
     Ok((desc, Box::new(Kraken { dev })))
 }
+
+/// `--kraken-status`: print the status reports the cooler streams on its
+/// own for a few seconds, raw and decoded. Read-only: nothing is sent.
+pub fn status_cli() -> i32 {
+    let api = match HidApi::new() {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("hidapi: {e}");
+            return 1;
+        }
+    };
+    let Some(path) = scan(&api).into_iter().next() else {
+        eprintln!("no Kraken X found");
+        return 1;
+    };
+    let dev = match api.open_path(&path) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("open: {e}");
+            return 1;
+        }
+    };
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(4);
+    let mut r = [0u8; 64];
+    while std::time::Instant::now() < until {
+        if let Ok(n) = dev.read_timeout(&mut r, 500) {
+            if n > 0 {
+                let hex: Vec<String> = r[..n.min(17)].iter().map(|b| format!("{b:02X}")).collect();
+                println!("{}  ->  {:?}", hex.join(" "), parse_status(&r[..n]));
+            }
+        }
+    }
+    0
+}

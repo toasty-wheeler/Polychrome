@@ -53,6 +53,37 @@ pub struct Snapshot {
     /// The Polychrome OBS script is reporting.
     pub obs_script: bool,
     pub scanning: bool,
+    /// The canvas background, rendered as a grid for the preview.
+    pub background: Option<BackgroundView>,
+}
+
+/// The canvas background as a grid of cells over its box (world units).
+#[derive(Clone)]
+pub struct BackgroundView {
+    pub cols: usize,
+    pub rows: usize,
+    /// Row-major, top-left first.
+    pub colors: Vec<Rgb>,
+}
+
+/// Most cells the background preview is drawn with.
+const BACKGROUND_CELLS: f32 = 2400.0;
+
+/// Render the background over its whole box, for the canvas preview.
+fn background_view(bg: &crate::settings::Background, t: f32, live: &effects::Live, brightness: f32) -> Option<BackgroundView> {
+    let frame = bg.frame()?;
+    let (w, h) = (frame.2 - frame.0, frame.3 - frame.1);
+    let cell = (w * h / BACKGROUND_CELLS).sqrt().max(0.5);
+    let (cols, rows) = ((w / cell).ceil().max(1.0) as usize, (h / cell).ceil().max(1.0) as usize);
+    let (cw, ch) = (w / cols as f32, h / rows as f32);
+    let pts: Vec<(f32, f32)> = (0..rows)
+        .flat_map(|r| (0..cols).map(move |c| (frame.0 + (c as f32 + 0.5) * cw, frame.1 + (r as f32 + 0.5) * ch)))
+        .collect();
+    let idx: Vec<usize> = (0..pts.len()).collect();
+    let mut colors = vec![Rgb::BLACK; pts.len()];
+    effects::render_fx_in(&bg.fx, &idx, &pts, &vec![0; pts.len()], t, live, &mut colors, Some(frame));
+    effects::scale(&mut colors, brightness);
+    Some(BackgroundView { cols, rows, colors })
 }
 
 pub type SharedSnapshot = Arc<Mutex<Snapshot>>;
@@ -66,6 +97,8 @@ enum Origin {
     Demo,
     /// Added from the Chroma emulator window.
     Emulated,
+    /// The desktop wallpaper grid.
+    Wallpaper,
 }
 
 struct Live {
@@ -101,6 +134,8 @@ pub struct Engine {
     dark_since: Option<std::time::SystemTime>,
     /// Emulated devices currently added (ids).
     emulated: Vec<String>,
+    /// The wallpaper device currently added, by its settings.
+    wallpaper: Option<crate::devices::wallpaper::WallpaperCfg>,
 }
 
 pub fn spawn(settings: Arc<Mutex<Settings>>, hub: SharedHub, snap: SharedSnapshot, demo: bool) {
@@ -125,6 +160,7 @@ pub fn spawn(settings: Arc<Mutex<Settings>>, hub: SharedHub, snap: SharedSnapsho
                 start: Instant::now(),
                 dark_since: None,
                 emulated: Vec::new(),
+                wallpaper: None,
             };
             e.run();
         })
@@ -164,6 +200,7 @@ impl Engine {
                 self.hub.lock().unwrap().prune();
             }
             self.sync_emulated();
+            self.sync_wallpaper();
             self.render();
             let spent = tick_start.elapsed();
             if spent < TICK {
@@ -196,6 +233,20 @@ impl Engine {
             }
         }
         self.emulated = want;
+    }
+
+    /// Adds, replaces or removes the wallpaper device to match its settings.
+    fn sync_wallpaper(&mut self) {
+        let want = Some(self.settings.lock().unwrap().wallpaper.clone()).filter(|w| w.on);
+        if want == self.wallpaper {
+            return;
+        }
+        self.live.retain(|l| l.origin != Origin::Wallpaper);
+        if let Some(cfg) = &want {
+            let driver = devices::wallpaper::Wallpaper::new(cfg);
+            self.add(devices::wallpaper::desc(cfg), Box::new(driver), Origin::Wallpaper);
+        }
+        self.wallpaper = want;
     }
 
     fn add(&mut self, desc: DeviceDesc, driver: Box<dyn Driver>, origin: Origin) {
@@ -303,6 +354,48 @@ impl Engine {
                 ));
             }
         }
+        for (key, path) in devices::galleon::scan(api) {
+            present.insert(key.clone());
+            if !have.contains(&key) {
+                let k = key.clone();
+                todo.push((key, "Corsair Galleon 100 SD".into(), Box::new(move |api| devices::galleon::open(api, &path, &k))));
+            }
+        }
+        for (key, path) in devices::lianli_tl::scan(api) {
+            present.insert(key.clone());
+            if !have.contains(&key) {
+                let k = key.clone();
+                todo.push((key, "Lian Li Uni Fan TL".into(), Box::new(move |api| devices::lianli_tl::open(api, &path, &k))));
+            }
+        }
+        for (key, info, pid) in devices::lianli_flex::scan() {
+            present.insert(key.clone());
+            if !have.contains(&key) {
+                let k = key.clone();
+                todo.push((key, "Lian Li Flex receiver".into(), Box::new(move |_| devices::lianli_flex::open(&info, &k, pid))));
+            }
+        }
+        for (key, info) in devices::lianli_edge::scan() {
+            present.insert(key.clone());
+            if !have.contains(&key) {
+                let k = key.clone();
+                todo.push((key, "HydroShift II Curved edge lights".into(), Box::new(move |_| devices::lianli_edge::open(&info, &k))));
+            }
+        }
+        for (key, path) in devices::umbra::scan(api) {
+            present.insert(key.clone());
+            if !have.contains(&key) {
+                let k = key.clone();
+                todo.push((key, "Asiahorse Umbra V2".into(), Box::new(move |api| devices::umbra::open(api, &path, &k))));
+            }
+        }
+        for (key, paths, m) in devices::ibp::scan(api) {
+            present.insert(key.clone());
+            if !have.contains(&key) {
+                let k = key.clone();
+                todo.push((key, "iBUYPOWER device".into(), Box::new(move |api| devices::ibp::open(api, &paths, &k, m))));
+            }
+        }
 
         for (key, path, m) in devices::monitors::scan(api) {
             present.insert(key.clone());
@@ -317,6 +410,14 @@ impl Engine {
                 let (k, n) = (key.clone(), name.clone());
                 let saved = settings.device_or_default(&key).strip;
                 todo.push((key, name, Box::new(move |api| skydimo::open_hid(api, &k, &path, &n, saved.as_ref()))));
+            }
+        }
+        for (key, port, m) in devices::hyte_hub::scan() {
+            present.insert(key.clone());
+            if !have.contains(&key) {
+                let k = key.clone();
+                let n = settings.device_or_default(&key).header_cfg();
+                todo.push((key, format!("{m:?} ({port})"), Box::new(move |_| devices::hyte_hub::open(&k, &port, m, n))));
             }
         }
         for (key, port) in skydimo::scan_serial() {
@@ -472,7 +573,8 @@ impl Engine {
             if !s.enabled {
                 continue;
             }
-            for fx in std::iter::once(&s.fx).chain(s.zones.iter().map(|z| &z.fx)) {
+            let bg = settings.background.frame().map(|_| &settings.background.fx);
+            for fx in std::iter::once(&s.fx).chain(s.zones.iter().map(|z| &z.fx)).chain(bg) {
                 keys |= fx.effect.uses_keys();
                 audio |= fx.effect == EffectKind::AudioMeter;
                 if fx.effect == EffectKind::Temperature && !temps.contains(&fx.temp_sensor) {
@@ -573,6 +675,7 @@ impl Engine {
         }
         let obs_led = self.obs.1.and_then(|st| crate::obs::indicator(st, t));
         let live_in = self.gather_live(&settings);
+        let bg_view = background_view(&settings.background, t, &live_in, settings.master_brightness);
         // Copy what the games sent and let go of the hub at once: device
         // writes below can take a while, and the UI and the game servers
         // need the hub meanwhile.
@@ -646,6 +749,14 @@ impl Engine {
                     Hint::Frame,
                     format!("Game: {app}"),
                 ),
+                None if settings.background.covers(&geom.centres) => {
+                    let bg = &settings.background;
+                    let n = l.desc.leds.len();
+                    let rings: Vec<u16> = l.desc.leds.iter().map(|x| x.ring).collect();
+                    let mut c = vec![Rgb::BLACK; n];
+                    effects::render_fx_in(&bg.fx, &(0..n).collect::<Vec<_>>(), &geom.centres, &rings, t, &live_in, &mut c, bg.frame());
+                    (c, Hint::Frame, format!("Background: {}", bg.fx.effect.label()))
+                }
                 None => {
                     match s.hw.as_ref().filter(|h| l.desc.hw_modes.iter().any(|m| m.name == h.mode)) {
                         Some(hw) => {
@@ -744,6 +855,7 @@ impl Engine {
         snap.obs_running = self.obs_running;
         snap.obs_script = self.obs.1.is_some();
         snap.sessions = sessions;
+        snap.background = bg_view;
     }
 }
 

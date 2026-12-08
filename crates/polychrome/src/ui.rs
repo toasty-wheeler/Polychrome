@@ -422,12 +422,29 @@ impl App {
             dot(ui, src_col);
             ui.label(RichText::new(&d.source).color(src_col));
         });
+        if d.source.starts_with("Background") {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("It sits on the background, so it plays the background's colours. Drag it off to use its own effect below.").color(MUTED).size(12.5));
+                if ui.small_button("Edit background").clicked() {
+                    self.select_background();
+                }
+            });
+        }
         if let Some(e) = &d.error {
             ui.label(RichText::new(format!("⚠ {e}")).color(RED));
         }
         ui.add_space(6.0);
 
         self.lighting_section(ui, d, &mut s);
+        if d.desc.backend == crate::devices::wallpaper::BACKEND {
+            let mut w = self.settings.lock().unwrap().wallpaper.clone();
+            section(ui, "Wallpaper", |ui| {
+                if canvas::background::wallpaper_editor(ui, &mut w) {
+                    self.settings.lock().unwrap().wallpaper = w;
+                    self.mark_dirty();
+                }
+            });
+        }
         if let Some(list) = self.canvas.dev_readings.get(&d.desc.key).cloned() {
             let mut st = self.settings.lock().unwrap();
             let changed = canvas::charts::graph_toggles(ui, &mut st.fans, &format!("d:{}", d.desc.key), &list);
@@ -1180,12 +1197,58 @@ impl App {
                 self.canvas.sel = vec![key.clone()];
                 let mut st = self.settings.lock().unwrap();
                 let dev = st.device(&key);
-                dev.headers = vec![Header { leds: 60, fans: 3 }, Header { leds: 0, fans: 0 }, Header { leds: 30, fans: 0 }];
+                dev.headers = vec![Header { product: Some("be quiet! Light Wings 140mm".into()), count: 3, ..Header::new(60, 3) }, Header::new(0, 0), Header::new(30, 0)];
                 dev.fx.set_effect(EffectKind::Wheel);
                 dev.fx.colors = crate::settings::RAINBOW.to_vec();
                 dev.fx.variant = 1;
                 dev.fx.spread = 0.3;
                 dev.games = crate::settings::GameMode::Off;
+            }
+            "argb-picker" => {
+                // The fans step's board, its header picker open on a search.
+                self.tab = Tab::Devices;
+                self.canvas.editing = None;
+                self.selected = pick("Aura");
+                self.canvas.sel = self.selected.iter().cloned().collect();
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new("selftest-argb"), true));
+            }
+            "argb-open" => {
+                // Click the picker like a user, then search.
+                ctx.data_mut(|d| d.remove::<bool>(egui::Id::new("selftest-argb")));
+                if let Some(at) = ctx.data(|d| d.get_temp::<egui::Pos2>(egui::Id::new("selftest-argb-at"))) {
+                    click_events(&mut st.inject, at, egui::Modifiers::NONE);
+                }
+            }
+            "background" => {
+                // A background around the grid, and the wallpaper switched on.
+                ctx.memory_mut(|m| m.close_popup());
+                self.tab = Tab::Devices;
+                self.show_background(&snap);
+                let mut st = self.settings.lock().unwrap();
+                st.background.fx.set_effect(crate::settings::EffectKind::Wave);
+                st.background.fx.colors = crate::settings::RAINBOW.to_vec();
+                st.wallpaper.on = true;
+                drop(st);
+                self.select_background();
+            }
+            "bg-wallpaper" => {
+                // Put the wallpaper on the background's right edge and grow
+                // the background to cover it.
+                let mut st = self.settings.lock().unwrap();
+                let key = crate::devices::wallpaper::WallpaperCfg::default().key();
+                let [x, y, w, _] = st.background.rect;
+                st.device(&key).place = Some(crate::layout::Placement { x: x + w + 1.0, y: y + 1.0, rot: 0 });
+                st.background.rect[2] = w + 27.0;
+                st.background.rect[3] = st.background.rect[3].max(16.0);
+                drop(st);
+                self.canvas.view = None;
+            }
+            "wallpaper-panel" => {
+                self.selected = pick("Wallpaper");
+                self.canvas.sel = self.selected.iter().cloned().collect();
+            }
+            "argb-type" => {
+                st.inject.push_back((egui::Event::Text("be quiet 140".into()), egui::Modifiers::NONE));
             }
             "hwmodes" => {
                 self.tab = Tab::Devices;
@@ -1214,6 +1277,16 @@ impl App {
                 if let Some(b) = bb {
                     let zoom = (900.0 / (b.2 - b.0)).min(560.0 / (b.3 - b.1));
                     self.canvas.view = Some(canvas::View { offset: Vec2::new(20.0 - b.0 * zoom, 90.0 - b.1 * zoom), zoom });
+                }
+            }
+            "bg-zoom" => {
+                // The wallpaper grid, close up, with the background's edge.
+                let s = self.settings.lock().unwrap().clone();
+                if let Some(d) = snap.devices.iter().find(|d| d.desc.backend == crate::devices::wallpaper::BACKEND) {
+                    let b = crate::layout::geom(&d.desc, &s.device_or_default(&d.desc.key)).bbox;
+                    let b = (b.0 - 6.0, b.1 - 3.0, b.2 + 4.0, b.3 + 2.0);
+                    let zoom = (700.0 / (b.2 - b.0)).min(560.0 / (b.3 - b.1));
+                    self.canvas.view = Some(canvas::View { offset: Vec2::new(20.0 - b.0 * zoom, 110.0 - b.1 * zoom), zoom });
                 }
             }
             "emu-zoom" => {
@@ -1447,6 +1520,23 @@ impl App {
                 if let Some((_, w)) = self.canvas.ports.iter().find(|(p, _)| matches!(p, canvas::nodes::Port::TempOut(_))) {
                     let zoom = 30.0;
                     self.canvas.view = Some(canvas::View { offset: Vec2::new(40.0 - (w.x - 10.5) * zoom, 110.0 - (w.y - 2.5) * zoom), zoom });
+                }
+            }
+            "curved" => {
+                // A Curved curve, its card close up and its panel.
+                self.canvas.bg_sel = false;
+                self.selected = None;
+                self.canvas.sel.clear();
+                let mut st = self.settings.lock().unwrap();
+                let at = st.fans.nodes.get("c:Linear CASE").copied();
+                if let Some(c) = st.fans.curves.iter_mut().find(|c| c.name == "Linear CASE") {
+                    c.kind = crate::fans::CurveKind::Graph { source: c.kind.source().unwrap_or("").to_string(), points: vec![[30.0, 20.0], [45.0, 30.0], [60.0, 70.0], [75.0, 100.0]], smooth: true };
+                }
+                drop(st);
+                self.canvas.node_sel = Some(canvas::nodes::NodeSel::Curve("Linear CASE".into()));
+                if let Some([x, y]) = at {
+                    let zoom = 40.0;
+                    self.canvas.view = Some(canvas::View { offset: Vec2::new(120.0 - (x - 1.0) * zoom, 140.0 - (y - 1.0) * zoom), zoom });
                 }
             }
             "fan-curve" => {

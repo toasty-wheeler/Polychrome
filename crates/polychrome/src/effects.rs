@@ -91,6 +91,13 @@ fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
 
 /// Render `fx` onto the LEDs `idx` (world centres `world`) into `out`.
 pub fn render_fx(fx: &Fx, idx: &[usize], world: &[(f32, f32)], rings: &[u16], t: f32, live: &Live, out: &mut [Rgb]) {
+    render_fx_in(fx, idx, world, rings, t, live, out, None)
+}
+
+/// [`render_fx`] measured against `frame` (x0, y0, x1, y1) instead of the
+/// LEDs' own extent, so several devices inside one box share one effect.
+#[allow(clippy::too_many_arguments)]
+pub fn render_fx_in(fx: &Fx, idx: &[usize], world: &[(f32, f32)], rings: &[u16], t: f32, live: &Live, out: &mut [Rgb], frame: Option<(f32, f32, f32, f32)>) {
     if idx.is_empty() {
         return;
     }
@@ -106,13 +113,16 @@ pub fn render_fx(fx: &Fx, idx: &[usize], world: &[(f32, f32)], rings: &[u16], t:
         x1 = x1.max(*x);
         y1 = y1.max(*y);
     }
+    if let Some(f) = frame {
+        (x0, y0, x1, y1) = f;
+    }
     let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
     let a = fx.direction.to_radians();
     let dir = (a.cos(), a.sin());
     // Extent of the LEDs along the direction, for effects measured 0..1.
     let proj = |x: f32, y: f32| x * dir.0 + y * dir.1;
     let (mut p0, mut p1) = (f32::MAX, f32::MIN);
-    for (x, y) in &pts {
+    for (x, y) in frame.map(|_| vec![(x0, y0), (x1, y0), (x0, y1), (x1, y1)]).as_ref().unwrap_or(&pts) {
         let v = proj(*x, *y);
         p0 = p0.min(v);
         p1 = p1.max(v);
@@ -737,5 +747,27 @@ mod tests {
             let d = (a.r as i32 - b.r as i32).abs() + (a.g as i32 - b.g as i32).abs() + (a.b as i32 - b.b as i32).abs();
             assert!(d <= 3, "LED {k}: {a:?} vs {b:?}");
         }
+    }
+
+    #[test]
+    fn background_is_one_field_across_devices() {
+        use crate::settings::Background;
+        let mut bg = Background { on: true, rect: [0.0, 0.0, 20.0, 4.0], ..Background::default() };
+        bg.fx.set_effect(EffectKind::Wave);
+        // Two "devices" side by side and one LED where both have one.
+        let a = [(2.0, 1.0), (6.0, 1.0), (9.0, 2.0)];
+        let b = [(9.0, 2.0), (14.0, 3.0)];
+        let mut ca = vec![Rgb::BLACK; 3];
+        let mut cb = vec![Rgb::BLACK; 2];
+        render_fx_in(&bg.fx, &[0, 1, 2], &a, &[0; 3], 0.7, &Live::default(), &mut ca, bg.frame());
+        render_fx_in(&bg.fx, &[0, 1], &b, &[0; 2], 0.7, &Live::default(), &mut cb, bg.frame());
+        assert_eq!(ca[2], cb[0], "same spot, same colour, whichever device");
+        assert_ne!(ca[0], cb[1]);
+        // Coverage: most LEDs inside.
+        assert!(bg.covers(&a));
+        assert!(!bg.covers(&[(1.0, 1.0), (25.0, 1.0), (30.0, 1.0)]));
+        assert!(!bg.covers(&[]));
+        bg.on = false;
+        assert!(!bg.covers(&a));
     }
 }

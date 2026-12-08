@@ -8,7 +8,8 @@
 //!   HydroShift II LCD Circle / Square coolers (A021 / A034): bulk USB, JPEG
 //!   frames behind a DES-encrypted 512-byte header. In "desktop mode" these
 //!   show up as monitors (1A86:ACE1 / AD21, ACD1 / AD11, AD20, AD22) and need
-//!   switching first.
+//!   switching first. The HydroShift II OLED Curved glass (A068) takes the
+//!   same commands (setup as Nexus documents it; untested).
 
 use super::usb::BulkLink;
 use super::{jpeg_max, open_hid_accepting, Candidate, Panel, ScanCtx};
@@ -33,6 +34,10 @@ enum Init {
     /// HydroShift II: frame rate 30 (it never answers the version query);
     /// its pump and fans share the link, and Polychrome leaves them alone.
     HydroShift2,
+    /// HydroShift II OLED Curved glass: HydroShift II commands plus its own
+    /// overlay commands; frames go in portrait (a quarter turn clockwise),
+    /// and the backlight takes half the percent. Untested.
+    Curved,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -51,11 +56,12 @@ struct UsbLcd {
     desktop: &'static [u16],
 }
 
-const USB_LCDS: [UsbLcd; 4] = [
+const USB_LCDS: [UsbLcd; 5] = [
     UsbLcd { pid: 0xA088, name: "Lian Li Universal Screen 8.8\"", w: 480, h: 1920, quality: 90, max: 512_000, reply_ms: 2000, init: Init::Universal, round: false, desktop: &[0xACE1, 0xAD21] },
     UsbLcd { pid: 0xA065, name: "Lian Li Lancool 207 Digital", w: 720, h: 1472, quality: 95, max: 512_000, reply_ms: 200, init: Init::Base, round: false, desktop: &[0xACD1, 0xAD11] },
     UsbLcd { pid: 0xA021, name: "Lian Li HydroShift II LCD Circle", w: 480, h: 480, quality: 85, max: 153_600, reply_ms: 2000, init: Init::HydroShift2, round: true, desktop: &[0xAD20] },
     UsbLcd { pid: 0xA034, name: "Lian Li HydroShift II LCD Square", w: 480, h: 480, quality: 85, max: 153_600, reply_ms: 2000, init: Init::HydroShift2, round: false, desktop: &[0xAD22] },
+    UsbLcd { pid: 0xA068, name: "Lian Li HydroShift II OLED Curved", w: 2288, h: 1080, quality: 70, max: 1_500_000, reply_ms: 1000, init: Init::Curved, round: false, desktop: &[] },
 ];
 
 /// The Lancool 207 takes its mode-switch bytes behind a 0x00.
@@ -114,8 +120,12 @@ pub fn scan(ctx: &ScanCtx) -> Vec<Candidate> {
             out.push(Candidate {
                 key: format!("panel:lianli-{:04x}:{id}", m.pid),
                 name: m.name.into(),
-                note: "Close L-Connect first; only one program can drive the screen.",
-                default_on: true,
+                note: if m.init == Init::Curved {
+                    "Untested: built from published protocol notes. Close L-Connect first."
+                } else {
+                    "Close L-Connect first; only one program can drive the screen."
+                },
+                default_on: m.init != Init::Curved,
                 open: Arc::new(move || Ok(Box::new(BulkLcd::open(&info, m)?) as Box<dyn Panel>)),
             });
         }
@@ -291,6 +301,9 @@ const CMD_SET_CLOCK: u8 = 0x33;
 const CMD_STOP_CLOCK: u8 = 0x34;
 const CMD_PUSH_JPG: u8 = 0x65;
 const CMD_PUSH_PNG: u8 = 0x66;
+const CMD_WARN_SWITCH: u8 = 0x2E;
+const CMD_CLEAR_PNG: u8 = 0x67;
+const CMD_HIDE_SHOW: u8 = 0x68;
 
 /// The 512-byte command header: a 500-byte block (command, 0x1A 0x6D at
 /// 2–3, a millisecond timestamp, parameters) encrypted with DES-CBC
@@ -358,6 +371,21 @@ impl BulkLcd {
     fn open(info: &nusb::DeviceInfo, m: UsbLcd) -> Result<BulkLcd, String> {
         let link = BulkLink::open(info, Some(0), Some(0x01))?;
         let mut u = BulkLcd { link, hdr: Header::new(), m };
+        if m.init == Init::Curved {
+            // Drop answers left from an earlier session, then the glass's
+            // setup: stop playback, warning overlay off, hide the overlays,
+            // sync the clock, stop the clock face, clear the picture layer.
+            while u.link.read(1024, Duration::from_millis(30)).is_ok_and(|r| !r.is_empty()) {}
+            u.exchange(CMD_GET_VER, &[])?;
+            let _ = u.exchange(CMD_STOP_PLAY, &[]);
+            let _ = u.exchange(CMD_WARN_SWITCH, &[0]);
+            let _ = u.exchange(CMD_HIDE_SHOW, &[0; 32]);
+            let _ = u.exchange(CMD_SET_CLOCK, &local_time());
+            let _ = u.exchange(CMD_STOP_CLOCK, &[0]);
+            let _ = u.exchange(CMD_CLEAR_PNG, &[]);
+            let _ = u.exchange(CMD_CLEAR_PNG, &[]);
+            return Ok(u);
+        }
         u.exchange(CMD_STOP_PLAY, &[])?;
         std::thread::sleep(Duration::from_millis(150));
         if m.init != Init::HydroShift2 {
@@ -436,6 +464,13 @@ impl Panel for BulkLcd {
         self.m.round
     }
     fn show(&mut self, frame: &RgbaImage) -> Result<(), String> {
+        let rotated;
+        let frame = if self.m.init == Init::Curved {
+            rotated = image::imageops::rotate90(frame);
+            &rotated
+        } else {
+            frame
+        };
         let j = jpeg_max(frame, self.m.quality, self.m.max)?;
         let reply = self.exchange_with(CMD_PUSH_JPG, &(j.len() as u32).to_be_bytes(), &j)?;
         // Byte 8 of the answer is how many frames the screen has queued.
@@ -452,7 +487,8 @@ impl Panel for BulkLcd {
         Ok(())
     }
     fn set_brightness(&mut self, pct: u8) -> Result<(), String> {
-        self.exchange(CMD_BRIGHTNESS, &[pct.min(100)]).map(|_| ())
+        let v = if self.m.init == Init::Curved { pct.min(100) / 2 } else { pct.min(100) };
+        self.exchange(CMD_BRIGHTNESS, &[v]).map(|_| ())
     }
 }
 
@@ -481,7 +517,7 @@ mod tests {
 
     #[test]
     fn bulk_screens() {
-        assert_eq!(USB_LCDS.iter().map(|m| m.pid).collect::<Vec<_>>(), [0xA088, 0xA065, 0xA021, 0xA034]);
+        assert_eq!(USB_LCDS.iter().map(|m| m.pid).collect::<Vec<_>>(), [0xA088, 0xA065, 0xA021, 0xA034, 0xA068]);
         let l207 = USB_LCDS.iter().find(|m| m.pid == 0xA065).unwrap();
         assert_eq!((l207.w, l207.h, l207.init), (720, 1472, Init::Base));
         assert!(USB_LCDS.iter().find(|m| m.pid == 0xA021).unwrap().round);

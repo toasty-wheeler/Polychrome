@@ -897,47 +897,47 @@ impl App {
                 }
             });
         }
-        if d.desc.backend == "ASUS Aura USB" {
+        if d.desc.backend == "ASUS Aura USB" || d.desc.argb_headers > 0 {
             section(ui, "ARGB headers", |ui| {
                 ui.label(
-                    RichText::new("What is plugged into each addressable header. Fans chained on one header (or on a hub) count together: three 20-LED fans = 60 LEDs, 3 fans. Headers cannot report what is connected, so set unused ones to Empty.")
+                    RichText::new("What is plugged into each addressable header: pick the product and how many are chained, or set the LEDs yourself. Fans chained on one header (or on a hub) count together: three 20-LED fans = 60 LEDs, 3 fans. Headers cannot report what is connected, so set unused ones to Empty.")
                         .color(MUTED)
                         .size(12.5),
                 );
                 let n = d.desc.argb_headers.max(argb_headers(d)).max(1);
-                let mut cfg: Vec<Header> = s.header_cfg().into_iter().map(|(leds, fans)| Header { leds, fans }).collect();
+                let max_leds = if d.desc.backend == "ASUS Aura USB" { 120 } else { 300 };
+                let mut cfg: Vec<Header> = s
+                    .header_cfg()
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, (leds, fans))| {
+                        let mut h = s.headers.get(i).cloned().unwrap_or_else(|| Header::new(leds, fans));
+                        (h.leds, h.fans) = (leds, fans);
+                        h
+                    })
+                    .collect();
                 let before = cfg.clone();
-                egui::Grid::new("argb-headers").num_columns(4).spacing([10.0, 8.0]).show(ui, |ui| {
+                egui::Grid::new("argb-headers").num_columns(2).spacing([10.0, 12.0]).show(ui, |ui| {
                     for (h, c) in cfg.iter_mut().enumerate().take(n) {
                         ui.label(format!("Header {}", h + 1));
-                        ui.horizontal(|ui| {
-                            // 0 = empty, 1 = strip, 2 = fans
-                            let cur = if c.leds == 0 { 0 } else if c.fans == 0 { 1 } else { 2 };
-                            let mut k = cur;
-                            ui.selectable_value(&mut k, 0, "Empty");
-                            ui.selectable_value(&mut k, 1, "Strip");
-                            ui.selectable_value(&mut k, 2, "Fans");
-                            if k != cur {
-                                if c.leds == 0 {
-                                    c.leds = 30;
+                        ui.vertical(|ui| {
+                            product_picker(ui, (&d.desc.key, h), c, max_leds);
+                            let manual = (c.leds, c.fans);
+                            ui.horizontal(|ui| {
+                                header_kind(ui, c);
+                                if c.leds > 0 {
+                                    ui.add(egui::DragValue::new(&mut c.leds).range(1..=max_leds).suffix(" LEDs"));
+                                } else {
+                                    ui.label(RichText::new("nothing connected").color(MUTED));
                                 }
-                                match k {
-                                    0 => c.leds = 0,
-                                    1 => c.fans = 0,
-                                    _ => c.fans = c.fans.max(1),
+                                if c.leds > 0 && c.fans > 0 {
+                                    ui.add(egui::DragValue::new(&mut c.fans).range(1..=8).suffix(" fans"));
                                 }
+                            });
+                            if (c.leds, c.fans) != manual {
+                                c.product = None;
                             }
                         });
-                        if c.leds > 0 {
-                            ui.add(egui::DragValue::new(&mut c.leds).range(1..=120).suffix(" LEDs"));
-                        } else {
-                            ui.label(RichText::new("nothing connected").color(MUTED));
-                        }
-                        if c.leds > 0 && c.fans > 0 {
-                            ui.add(egui::DragValue::new(&mut c.fans).range(1..=8).suffix(" fans"));
-                        } else {
-                            ui.label("");
-                        }
                         ui.end_row();
                     }
                 });
@@ -952,6 +952,95 @@ impl App {
             self.dirty_at = Some(std::time::Instant::now());
         }
     }
+}
+
+/// Empty / Strip / Fans for one header.
+fn header_kind(ui: &mut egui::Ui, c: &mut Header) {
+    {
+        // 0 = empty, 1 = strip, 2 = fans
+        let cur = if c.leds == 0 { 0 } else if c.fans == 0 { 1 } else { 2 };
+        let mut k = cur;
+        ui.selectable_value(&mut k, 0, "Empty");
+        ui.selectable_value(&mut k, 1, "Strip");
+        ui.selectable_value(&mut k, 2, "Fans");
+        if k != cur {
+            if c.leds == 0 {
+                c.leds = 30;
+            }
+            match k {
+                0 => c.leds = 0,
+                1 => c.fans = 0,
+                _ => c.fans = c.fans.max(1),
+            }
+        }
+    }
+}
+
+/// Fill a header from a product: `count` units chained.
+fn apply_product(c: &mut Header, p: &crate::devices::argb_products::Product, count: u32, max_leds: u32) {
+    let count = count.clamp(1, 8).min((max_leds / p.leds.max(1)).max(1));
+    c.product = Some(p.name.to_string());
+    c.count = count;
+    c.leds = (p.leds * count).min(max_leds);
+    c.fans = if p.ring { count } else { 0 };
+}
+
+/// Pick what is on a header from the product list (searchable), and how
+/// many are chained.
+fn product_picker(ui: &mut egui::Ui, id: (&str, usize), c: &mut Header, max_leds: u32) {
+    use crate::devices::argb_products;
+    let picked = c.product.as_deref().and_then(argb_products::find);
+    ui.horizontal(|ui| {
+        let shown = picked.map(|p| p.label()).unwrap_or_else(|| "Pick a product…".into());
+        let search_id = egui::Id::new(("argb-search", id));
+        let selftest = egui::Id::new("selftest-argb");
+        let st = id.1 == 0 && ui.data(|d| d.get_temp::<bool>(selftest)).unwrap_or(false);
+        if st {
+            ui.scroll_to_cursor_animation(Some(egui::Align::Center), egui::style::ScrollAnimation::none());
+        }
+        let combo = egui::ComboBox::from_id_salt(("argb-product", id))
+            .width(200.0)
+            .height(360.0)
+            .selected_text(shown)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show_ui(ui, |ui| {
+                let mut q: String = ui.data_mut(|d| d.get_temp(search_id).unwrap_or_default());
+                let r = ui.add(egui::TextEdit::singleline(&mut q).hint_text("Search fans, pumps, strips…").desired_width(230.0));
+                if !r.has_focus() && q.is_empty() {
+                    r.request_focus();
+                }
+                ui.data_mut(|d| d.insert_temp(search_id, q.clone()));
+                let hits = argb_products::search(&q);
+                if hits.is_empty() {
+                    ui.label(RichText::new("No match").color(MUTED));
+                }
+                let mut vendor = "";
+                for p in hits {
+                    if p.vendor != vendor {
+                        vendor = p.vendor;
+                        ui.label(RichText::new(vendor).color(MUTED).size(12.0));
+                    }
+                    let kind = if p.ring { "ring" } else { "strip" };
+                    let text = format!("{}  ·  {} LEDs, {kind}", p.label(), p.leds);
+                    if ui.selectable_label(picked == Some(p), text).clicked() {
+                        apply_product(c, p, c.count.max(1), max_leds);
+                        ui.data_mut(|d| d.remove::<String>(search_id));
+                        ui.memory_mut(|m| m.close_popup());
+                    }
+                }
+            });
+        if st {
+            // Self-test: where to click to open it.
+            ui.data_mut(|d| d.insert_temp(egui::Id::new("selftest-argb-at"), combo.response.rect.center()));
+        }
+        if let Some(p) = picked {
+            let mut n = c.count.max(1);
+            let most = (max_leds / p.leds.max(1)).clamp(1, 8);
+            if ui.add(egui::DragValue::new(&mut n).range(1..=most).prefix("× ")).changed() {
+                apply_product(c, p, n, max_leds);
+            }
+        }
+    });
 }
 
 /// Remove `leds` from every LED group, dropping groups left empty.
@@ -990,5 +1079,22 @@ mod icon_tests {
         ] {
             assert_eq!(Icon::for_mode(name), want, "{name}");
         }
+    }
+}
+
+#[cfg(test)]
+mod header_tests {
+    use super::*;
+    use crate::devices::argb_products::Product;
+
+    #[test]
+    fn product_fills_header() {
+        let fan = Product { vendor: "X", name: "X Fan", ring: true, leds: 20 };
+        let mut h = Header::new(30, 0);
+        apply_product(&mut h, &fan, 3, 120);
+        assert_eq!((h.leds, h.fans, h.count, h.product.as_deref()), (60, 3, 3, Some("X Fan")));
+        let strip = Product { vendor: "X", name: "X Strip", ring: false, leds: 50 };
+        apply_product(&mut h, &strip, 4, 120);
+        assert_eq!((h.leds, h.fans, h.count), (100, 0, 2)); // only two fit in 120
     }
 }
