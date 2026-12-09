@@ -130,12 +130,13 @@ static class Program
         foreach (var p in set.EnumerateObject())
         {
             if (p.Value.ValueKind == JsonValueKind.Number)
-                want[p.Name] = Math.Clamp((float)p.Value.GetDouble(), 0f, 100f);
+                want[p.Name] = Math.Max(0f, Math.Min(100f, (float)p.Value.GetDouble()));
         }
         lock (Gate)
         {
-            foreach (var (id, pct) in want)
+            foreach (var kv in want)
             {
+                var (id, pct) = (kv.Key, kv.Value);
                 if (!Controls.TryGetValue(id, out var s) || s.Control == null) continue;
                 s.Control.SetSoftware(pct);
                 Touched.Add(id);

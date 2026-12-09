@@ -66,13 +66,6 @@ pub fn config_dir() -> PathBuf {
     crate::settings::data_dir().join("openrgb")
 }
 
-/// Is the PawnIO driver (needed for RAM) installed?
-pub fn pawnio_installed() -> bool {
-    winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE)
-        .open_subkey(r"SYSTEM\CurrentControlSet\Services\PawnIO")
-        .is_ok()
-}
-
 /// Make sure OpenRGB's config turns off the detectors for our own devices.
 pub fn prepare_config(dir: &Path) -> std::io::Result<()> {
     use serde_json::{Map, Value};
@@ -303,7 +296,8 @@ pub fn cli(a: &[String]) -> i32 {
             let port = a.get(1).and_then(|p| p.parse().ok());
             let cfg = a.get(2).map(PathBuf::from);
             let r = match (bundled_exe(), port, cfg) {
-                (Some(exe), Some(port), Some(cfg)) => install_task(&exe, port, &cfg),
+                (Some(exe), Some(port), Some(cfg)) => crate::pawnio::ensure()
+                    .and_then(|pre| install_task(&exe, port, &cfg).map(|m| format!("{pre}{m}"))),
                 (None, ..) => Err("OpenRGB is not in Polychrome's folder.".into()),
                 _ => Err("bad arguments".into()),
             };

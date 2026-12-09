@@ -6,6 +6,8 @@
 #   bridge\iCUESDK.x64_2019.dll, bridge\iCUESDK_2019.dll  (iCUE SDK 4 games, 64/32-bit)
 #   obs\polychrome-obs.lua    (OBS Studio script)
 #   openrgb\                  (unmodified OpenRGB, GPL-2, run as a hidden SDK server)
+#   pawnio\PawnIO_setup.exe   (PawnIO's signed driver installer, GPL-2, unmodified)
+#   sensors\                  (sensor helper, .NET Framework 4.7.2: built into Windows)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 cargo build --release --workspace
@@ -36,7 +38,9 @@ if (Get-Command dotnet -ErrorAction SilentlyContinue) {
     Get-Process PolychromeSensors -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     cmd /c 'schtasks /end /tn Polychrome\Sensors >nul 2>&1'
     Start-Sleep -Milliseconds 500
-    dotnet publish sensor-host -c Release -o (Join-Path $out 'sensors') --nologo -v q
+    $sens = Join-Path $out 'sensors'
+    if (Test-Path $sens) { Remove-Item $sens -Recurse -Force }
+    dotnet publish sensor-host -c Release -o $sens -p:DebugType=none --nologo -v q
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     Copy-Item third_party\LibreHardwareMonitor\* (Join-Path $out 'sensors') -Force
 } else {
@@ -67,4 +71,20 @@ if (Test-Path $orgbOut) { Remove-Item $orgbOut -Recurse -Force }
 Copy-Item (Join-Path $tmp 'OpenRGB Windows 64-bit') $orgbOut -Recurse
 Copy-Item third_party\OpenRGB\LICENSE, third_party\OpenRGB\README.md $orgbOut -Force
 Remove-Item $tmp -Recurse -Force
+# PawnIO: the official signed installer, pinned by hash and cached under target\.
+$pawnUrl  = 'https://github.com/namazso/PawnIO.Setup/releases/download/2.2.0/PawnIO_setup.exe'
+$pawnHash = '1F519A22E47187F70A1379A48CA604981C4FCF694F4E65B734AAA74A9FBA3032'
+$pawn = 'target\PawnIO_setup-2.2.0.exe'
+if (-not (Test-Path $pawn) -or (Get-FileHash $pawn -Algorithm SHA256).Hash -ne $pawnHash) {
+    Write-Host "Downloading PawnIO 2.2.0..."
+    Invoke-WebRequest $pawnUrl -OutFile $pawn -UseBasicParsing
+}
+if ((Get-FileHash $pawn -Algorithm SHA256).Hash -ne $pawnHash) {
+    Remove-Item $pawn
+    throw "PawnIO download does not match the expected SHA-256"
+}
+$pawnOut = Join-Path $out 'pawnio'
+New-Item -ItemType Directory -Force $pawnOut | Out-Null
+Copy-Item $pawn (Join-Path $pawnOut 'PawnIO_setup.exe') -Force
+Copy-Item third_party\PawnIO\COPYING, third_party\PawnIO\README.md $pawnOut -Force
 Write-Host "Packaged to $out"

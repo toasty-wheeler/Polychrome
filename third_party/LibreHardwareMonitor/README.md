@@ -16,5 +16,5 @@ packages: https://github.com/LibreHardwareMonitor/LibreHardwareMonitor and the
 projects linked from each package's NuGet page. Polychrome does not modify
 them; they run in their own process and are loaded as ordinary libraries.
 
-Motherboard sensors use the PawnIO driver (https://pawnio.eu), which is
-installed separately.
+Motherboard sensors use the PawnIO driver (https://pawnio.eu); its installer
+ships in Polychrome's `pawnio` folder (see the README there).

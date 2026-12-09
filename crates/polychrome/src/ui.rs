@@ -929,10 +929,14 @@ impl App {
                     }
                     ui.add_space(6.0);
                     ui.label(RichText::new("RAM lighting").strong());
-                    if !crate::openrgb_host::pawnio_installed() {
+                    let have_driver = crate::pawnio::installed();
+                    if !have_driver && crate::pawnio::installer().is_none() {
                         ui.label("RAM (and some motherboards and graphics cards) need the PawnIO driver, a small signed driver OpenRGB uses to reach the SMBus. Install it, then come back here.");
                         ui.hyperlink_to("Get PawnIO (pawnio.eu)", "https://pawnio.eu");
                         return;
+                    }
+                    if !have_driver {
+                        ui.label(RichText::new("RAM (and some motherboards and graphics cards) need the PawnIO driver, a small signed driver OpenRGB uses to reach the SMBus. It comes with Polychrome: setting up RAM access installs it.").color(MUTED).size(12.5));
                     }
                     use crate::openrgb_host::TaskState;
                     if self.orgb_task.as_ref().map(|(p, _)| *p != st.openrgb_port).unwrap_or(true) && self.orgb_job.is_none() {
@@ -950,6 +954,9 @@ impl App {
                             TaskState::Ready => {
                                 dot(ui, ACCENT);
                                 ui.label(RichText::new("RAM access is set up").color(ACCENT));
+                                if !have_driver && ui.button("Install the PawnIO driver").clicked() {
+                                    ram = Some(true);
+                                }
                                 if ui.button("Remove").clicked() {
                                     ram = Some(false);
                                 }

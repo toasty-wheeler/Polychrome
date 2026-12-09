@@ -1267,6 +1267,11 @@ impl App {
                     if ui.small_button("Remove full sensor access").clicked() {
                         setup = Some(false);
                     }
+                    if !crate::pawnio::installed() && crate::pawnio::installer().is_some()
+                        && ui.button("Install the PawnIO driver").on_hover_text("Motherboard fans and CPU temperatures need it. Asks for administrator permission once.").clicked()
+                    {
+                        setup = Some(true);
+                    }
                 }
                 TaskState::Stale => {
                     if ui.button("Set up full sensor access again").clicked() {
@@ -1274,7 +1279,7 @@ impl App {
                     }
                 }
                 TaskState::Missing => {
-                    if ui.button("Set up full sensor access").on_hover_text("Asks once for administrator permission (UAC) and adds a task that starts the sensor helper with administrator rights from then on. Needed for motherboard fans, CPU and drive temperatures.").clicked() {
+                    if ui.button("Set up full sensor access").on_hover_text("Asks once for administrator permission (UAC) and adds a task that starts the sensor helper with administrator rights from then on. Needed for motherboard fans, CPU and drive temperatures. Also installs the PawnIO driver (included with Polychrome) if it is missing.").clicked() {
                         setup = Some(true);
                     }
                 }

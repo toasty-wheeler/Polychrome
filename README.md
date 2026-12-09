@@ -323,8 +323,10 @@ itself are switched off. If another OpenRGB server is already running on the
 port, Polychrome uses that one instead.
 
 RAM is lit over the SMBus, which needs the [PawnIO](https://pawnio.eu) driver
-and administrator rights. **Settings > Set up RAM access** asks once (UAC) and
-registers a scheduled task that starts the bundled OpenRGB elevated.
+and administrator rights. **Settings > Set up RAM access** asks once (UAC),
+installs PawnIO if it is missing (its official signed installer ships in
+Polychrome's `pawnio` folder) and registers a scheduled task that starts the
+bundled OpenRGB elevated.
 
 Run Polychrome alone: Razer Synapse, Armoury Crate (LightingService), NZXT
 CAM, SignalRGB, iCUE and Skydimo drive the same devices and will fight it.
@@ -335,9 +337,11 @@ Polychrome shows a banner when it sees them.
 Download `Polychrome-<version>-windows-x64.zip` from
 [Releases](../../releases), unzip it anywhere, and run `Polychrome.exe`.
 Settings and the log live next to the exe if that folder is writable,
-otherwise in `%APPDATA%\Polychrome`. Fans and temperatures need the
-[.NET 8 Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) (or newer)
-and, for motherboard sensors, the PawnIO driver.
+otherwise in `%APPDATA%\Polychrome`. There is nothing else to install: the
+sensor helper (fans and temperatures) runs on the .NET Framework built into
+Windows 10 and 11, and the PawnIO driver (RAM, motherboard fans and sensors)
+is installed from Polychrome's folder the first time you set up RAM access or
+full sensor access.
 
 ## Building
 
@@ -415,6 +419,8 @@ these projects for everything they've proved possible:
 * [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)
   and [OpenHardwareMonitor](https://github.com/openhardwaremonitor/openhardwaremonitor):
   temperatures and fans
+* [PawnIO](https://github.com/namazso/PawnIO) (GPL-2.0): the signed driver
+  behind RAM lighting and motherboard sensors; its installer ships unmodified
 * [Fan Control](https://github.com/Rem0o/FanControl.Releases): fan curves worth
   importing
 * Gravastar's own WebHID configurator: Gravastar mouse protocol

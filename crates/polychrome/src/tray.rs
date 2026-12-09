@@ -3,7 +3,9 @@
 use std::sync::atomic::{AtomicIsize, Ordering};
 use tray_icon::menu::{Menu, MenuEvent, MenuItem};
 use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use windows_sys::Win32::Foundation::POINT;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GetWindowPlacement, SetWindowPlacement, WINDOWPLACEMENT, WPF_SETMINPOSITION,
     GetWindowLongPtrW, IsIconic, IsWindowVisible, SetForegroundWindow, SetWindowLongPtrW, ShowWindow, GWL_EXSTYLE,
     SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWMINNOACTIVE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
@@ -26,7 +28,18 @@ pub fn hide_window() {
             ShowWindow(h as _, SW_HIDE);
             let ex = GetWindowLongPtrW(h as _, GWL_EXSTYLE);
             SetWindowLongPtrW(h as _, GWL_EXSTYLE, (ex | WS_EX_TOOLWINDOW as isize) & !(WS_EX_APPWINDOW as isize));
-            ShowWindow(h as _, SW_SHOWMINNOACTIVE);
+            // A minimized window with no taskbar button is parked as a small
+            // title bar on the desktop. Park it off-screen instead.
+            let mut wp: WINDOWPLACEMENT = std::mem::zeroed();
+            wp.length = std::mem::size_of::<WINDOWPLACEMENT>() as u32;
+            if GetWindowPlacement(h as _, &mut wp) != 0 {
+                wp.flags |= WPF_SETMINPOSITION;
+                wp.ptMinPosition = POINT { x: -32000, y: -32000 };
+                wp.showCmd = SW_SHOWMINNOACTIVE as _;
+                SetWindowPlacement(h as _, &wp);
+            } else {
+                ShowWindow(h as _, SW_SHOWMINNOACTIVE);
+            }
         }
     }
 }

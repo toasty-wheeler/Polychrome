@@ -18,6 +18,7 @@ mod logbuf;
 mod openrgb_host;
 mod openrgb_server;
 mod panels;
+mod pawnio;
 mod procs;
 mod prof;
 mod readings;

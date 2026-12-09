@@ -560,7 +560,11 @@ pub fn cli(a: &[String]) -> i32 {
     let (r, out) = match a.first().map(String::as_str) {
         Some("install") => {
             let r = match (helper_exe(), a.get(1).and_then(|p| p.parse().ok())) {
-                (Some(exe), Some(port)) => install_task(&exe, port),
+                (Some(exe), Some(port)) => {
+                    // Without PawnIO the helper still reads GPUs and drives, so set up anyway.
+                    let pre = crate::pawnio::ensure().map(str::to_string).unwrap_or_else(|e| format!("{e} "));
+                    install_task(&exe, port).map(|m| format!("{pre}{m}"))
+                }
                 (None, _) => Err("The sensor helper is not in Polychrome's folder.".into()),
                 _ => Err("bad arguments".into()),
             };
