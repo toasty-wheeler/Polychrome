@@ -625,19 +625,35 @@ impl Engine {
         use std::sync::atomic::Ordering;
         match STATE.load(Ordering::SeqCst) {
             GOING_TO_SLEEP => {
+                let started = Instant::now();
                 let settings = self.settings.lock().unwrap().clone();
-                for l in &mut self.live {
+                // Devices that keep their colour in sleep (RAM, motherboards:
+                // they save what they're sent) first, so they're dark even if
+                // Windows stops waiting.
+                let mut order: Vec<usize> = (0..self.live.len()).collect();
+                order.sort_by_key(|&i| !self.live[i].driver.hint_driven());
+                let mut sent = Vec::new();
+                for i in order {
+                    let l = &mut self.live[i];
                     if !settings.device_or_default(&l.desc.key).enabled {
                         continue;
                     }
                     let black = vec![Rgb::BLACK; l.desc.leds.len()];
                     let out = Output { colors: &black, hint: Hint::Static(Rgb::BLACK), brightness: 0.0 };
-                    if let Err(e) = l.driver.sleep(&out) {
-                        log::warn!("{}: lights off for sleep: {e}", l.desc.name);
+                    match l.driver.sleep(&out) {
+                        Ok(()) => sent.push(i),
+                        Err(e) => log::warn!("{}: lights off for sleep: {e}", l.desc.name),
                     }
                     l.last_colors.clear();
                     l.last_hint = None;
                 }
+                for i in sent {
+                    let l = &mut self.live[i];
+                    if let Err(e) = l.driver.sleep_confirm() {
+                        log::warn!("{}: lights off for sleep not confirmed: {e}", l.desc.name);
+                    }
+                }
+                log::info!("lights off for sleep in {} ms", started.elapsed().as_millis());
                 self.dark_since = Some(std::time::SystemTime::now());
                 let _ = STATE.compare_exchange(GOING_TO_SLEEP, DARK, Ordering::SeqCst, Ordering::SeqCst);
                 true

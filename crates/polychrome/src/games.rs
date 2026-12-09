@@ -20,6 +20,18 @@ pub fn shipped() -> (PathBuf, PathBuf) {
     (d.join("RzChromaSDK64.dll"), d.join("RzChromaSDK.dll"))
 }
 
+/// iCUE SDK 4 bridge (64-bit, 32-bit) shipped with the app.
+pub fn shipped_icue4() -> (PathBuf, PathBuf) {
+    let d = bridge_dir();
+    (d.join("iCUESDK.x64_2019.dll"), d.join("iCUESDK_2019.dll"))
+}
+
+/// iCUE SDK 4 DLLs are named `iCUESDK...`, SDK 2/3 ones `CUESDK...`.
+fn is_icue4(dll: &Path) -> bool {
+    dll.file_name()
+        .is_some_and(|n| n.to_string_lossy().to_ascii_lowercase().starts_with("icuesdk"))
+}
+
 /// PE machine type of an exe: 0x8664 = x64, 0x014C = x86.
 pub fn pe_machine(exe: &Path) -> Option<u16> {
     let b = std::fs::read(exe).ok()?;
@@ -94,9 +106,9 @@ fn orig_of(dll: &Path) -> PathBuf {
     PathBuf::from(s)
 }
 
-/// Corsair's CUE SDK 2/3 DLLs (`CUESDK.x64_2019.dll`, `CUESDK_2017.dll`, ...)
-/// in a game's folder, up to three levels down (Unity keeps plugins deeper).
-/// iCUE SDK 4 (`iCUESDK*.dll`) has a different API and is left alone.
+/// Corsair's SDK DLLs in a game's folder, up to three levels down (Unity keeps
+/// plugins deeper): CUE SDK 2/3 (`CUESDK.x64_2019.dll`, `CUESDK_2017.dll`, ...)
+/// and iCUE SDK 4 (`iCUESDK.x64_2019.dll`, ...).
 pub fn find_cue_dlls(game_dir: &Path) -> Vec<PathBuf> {
     fn walk(d: &Path, depth: u32, out: &mut Vec<PathBuf>) {
         let Ok(rd) = std::fs::read_dir(d) else { return };
@@ -109,7 +121,7 @@ pub fn find_cue_dlls(game_dir: &Path) -> Vec<PathBuf> {
                 continue;
             }
             let n = e.file_name().to_string_lossy().to_ascii_lowercase();
-            if n.starts_with("cuesdk") && n.ends_with(".dll") {
+            if (n.starts_with("cuesdk") || n.starts_with("icuesdk")) && n.ends_with(".dll") {
                 out.push(p);
             }
         }
@@ -127,14 +139,18 @@ pub fn install_cue(game_exe: &Path) -> Result<Vec<PathBuf>, String> {
     let found = find_cue_dlls(dir);
     if found.is_empty() {
         return Err(format!(
-            "No Corsair CUESDK DLL in {} or its subfolders, so this game doesn't use iCUE lighting (or uses the newer iCUE SDK 4, which isn't supported).",
+            "No Corsair CUESDK DLL in {} or its subfolders, so this game doesn't use iCUE lighting.",
             dir.display()
         ));
     }
     let (dll64, dll32) = shipped();
+    let (v4_64, v4_32) = shipped_icue4();
     let mut done = Vec::new();
     for dll in found {
+        let v4 = is_icue4(&dll);
         let src = match pe_machine(&dll) {
+            Some(0x8664) if v4 => &v4_64,
+            Some(0x014C) if v4 => &v4_32,
             Some(0x8664) => &dll64,
             Some(0x014C) => &dll32,
             _ => continue,
@@ -174,8 +190,11 @@ mod tests {
         pe[0x84..0x86].copy_from_slice(&0x8664u16.to_le_bytes());
         let cue = plugins.join("CUESDK.x64_2019.dll");
         std::fs::write(&cue, &pe).unwrap();
-        std::fs::write(plugins.join("iCUESDK.x64_2019.dll"), &pe).unwrap();
-        assert_eq!(find_cue_dlls(&root), vec![cue.clone()]);
+        let v4 = plugins.join("iCUESDK.x64_2019.dll");
+        std::fs::write(&v4, &pe).unwrap();
+        std::fs::write(plugins.join("readme.txt"), b"").unwrap();
+        assert_eq!(find_cue_dlls(&root), vec![cue.clone(), v4.clone()]);
+        assert!(!is_icue4(&cue) && is_icue4(&v4));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -11,6 +11,10 @@ description = "Drop-in RzChromaSDK DLL that forwards Chroma SDK calls from games
 name = "RzChromaSDK64"
 crate-type = ["cdylib"]
 
+[features]
+# Build the iCUE SDK 4 stand-in (iCUESDK.x64_2019.dll) instead of the SDK 3 one.
+icue4 = []
+
 [dependencies]
 chroma-types = { path = "../chroma-types" }
 

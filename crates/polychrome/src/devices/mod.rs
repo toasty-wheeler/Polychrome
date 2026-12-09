@@ -169,6 +169,11 @@ pub trait Driver: Send {
     fn sleep(&mut self, out: &Output) -> Result<(), String> {
         self.write(out)
     }
+    /// After `sleep`, before Windows suspends: wait until the device has
+    /// really taken the write, where the driver can tell.
+    fn sleep_confirm(&mut self) -> Result<(), String> {
+        Ok(())
+    }
     /// The PC woke from sleep: the device may have reset to its own effect.
     fn resumed(&mut self) {}
 }

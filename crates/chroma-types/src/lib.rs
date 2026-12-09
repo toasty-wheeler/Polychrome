@@ -6,6 +6,7 @@
 //! Colours are Windows `COLORREF` values (`0x00BBGGRR`) everywhere, exactly as
 //! the Chroma SDK uses them.
 
+pub mod cue3;
 pub mod keys;
 pub mod logi;
 

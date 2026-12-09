@@ -9,6 +9,7 @@ mod obs;
 mod ohm;
 mod fans;
 mod games;
+mod icue_pipe;
 mod ghub;
 mod gpu_stats;
 mod inputs;
@@ -112,6 +113,7 @@ fn main() -> eframe::Result {
 
     sdk::start_rest(hub.clone(), env_port("POLYCHROME_REST_PORT", REST_PORT));
     sdk::start_bridge(hub.clone(), env_port("POLYCHROME_BRIDGE_PORT", BRIDGE_PORT));
+    icue_pipe::init(hub.clone(), settings.lock().unwrap().icue_pipes && selftest.is_none());
     ghub::start(hub.clone(), env_port("POLYCHROME_GHUB_PORT", ghub::AGENT_PORT));
     openrgb_server::start(hub.clone(), env_port("POLYCHROME_ORGB_SERVER_PORT", openrgb_server::PORT));
     if selftest.is_some() {

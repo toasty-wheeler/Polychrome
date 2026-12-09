@@ -692,7 +692,25 @@ impl App {
 
             ui.add_space(8.0);
             ui.label(RichText::new("Corsair iCUE games").strong());
-            ui.label("iCUE games carry Corsair's SDK DLL (CUESDK…dll) in their own folder. Pick the game's .exe and Polychrome puts its bridge in place of that DLL, keeping the original next to it; removing it below puts the original back. Games built on the newer iCUE SDK 4 aren't supported yet.");
+            let mut on = self.settings.lock().unwrap().icue_pipes;
+            if ui.checkbox(&mut on, "Answer iCUE games automatically (stands in for iCUE)").changed() {
+                self.settings.lock().unwrap().icue_pipes = on;
+                self.mark_dirty();
+                crate::icue_pipe::set_enabled(on);
+            }
+            let (st, games) = crate::icue_pipe::status();
+            ui.horizontal(|ui| {
+                use crate::icue_pipe::Status;
+                let (t, c) = match st {
+                    Status::Listening if !games.is_empty() => (format!("Lighting from {}", games.join(", ")), ACCENT),
+                    Status::Listening => ("Waiting for iCUE games".to_string(), ACCENT),
+                    Status::Busy => ("iCUE is running and has the connection; quit iCUE for Polychrome to take over".to_string(), AMBER),
+                    Status::Off => ("Off".to_string(), MUTED),
+                };
+                dot(ui, c);
+                ui.label(RichText::new(t).color(c));
+            });
+            ui.label("Games on Corsair's CUE SDK 2/3 send their lighting here with nothing installed in the game, the way they'd talk to iCUE. Games on the newer iCUE SDK 4 need the bridge instead: pick the game's .exe and Polychrome puts its bridge in place of the game's iCUESDK…dll, keeping the original next to it; removing it below puts the original back. That also works for an SDK 2/3 game that doesn't connect on its own.");
             if ui.button("➕  Add an iCUE game…").clicked() {
                 if let Some(exe) = rfd::FileDialog::new().add_filter("Game", &["exe"]).set_title("Pick the game's .exe").pick_file() {
                     match crate::games::install_cue(&exe) {

@@ -84,7 +84,10 @@ fn lock() -> std::sync::MutexGuard<'static, State> {
     state().lock().unwrap_or_else(|e| e.into_inner())
 }
 
+// SDK 3 and iCUE SDK 4 share function names, so each build exports one of them.
+#[cfg(not(feature = "icue4"))]
 mod corsair;
+mod icue4;
 use chroma_types::keys;
 mod lightfx;
 mod logitech;

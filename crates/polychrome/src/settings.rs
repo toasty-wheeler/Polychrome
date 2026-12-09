@@ -528,6 +528,8 @@ pub struct Settings {
     pub background: Background,
     /// The desktop wallpaper as an RGB grid (RGB Wallpaper over UDP).
     pub wallpaper: crate::devices::wallpaper::WallpaperCfg,
+    /// Answer games on iCUE's pipes (CUE SDK 2/3) while iCUE isn't running.
+    pub icue_pipes: bool,
 }
 
 impl Default for Settings {
@@ -547,6 +549,7 @@ impl Default for Settings {
             fans: Default::default(),
             background: Background::default(),
             wallpaper: Default::default(),
+            icue_pipes: true,
         }
     }
 }

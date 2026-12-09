@@ -427,6 +427,8 @@ pub struct OpenRgbDevice {
     budget: super::saved::WriteBudget,
     /// Showing live colours: the engine keeps calling (saving devices only).
     live: bool,
+    /// Mode sent by `sleep`, checked by `sleep_confirm`.
+    sleep_mode: Option<usize>,
 }
 
 impl Driver for OpenRgbDevice {
@@ -506,7 +508,27 @@ impl Driver for OpenRgbDevice {
         }
         self.custom_set = false;
         self.hw_sent = None;
+        self.sleep_mode = r.is_ok().then_some(mi);
         r
+    }
+
+    /// OpenRGB answers requests in order, so once it has sent the controller
+    /// back it has applied the mode; check it took, and send it once more if not.
+    fn sleep_confirm(&mut self) -> Result<(), String> {
+        let Some(mi) = self.sleep_mode.take() else { return Ok(()) };
+        let mut g = self.client.lock().unwrap();
+        let c = g.as_mut().ok_or("OpenRGB disconnected")?;
+        for attempt in 0..2 {
+            let ctl = c.controller(self.index)?;
+            if ctl.active_mode as usize == mi {
+                return Ok(());
+            }
+            if attempt == 0 {
+                let m = configure_mode(&self.modes[mi], 0.0, &[chroma_types::Rgb::BLACK], 0.0);
+                c.update_mode(self.index, mi, &m)?;
+            }
+        }
+        Err(format!("OpenRGB still shows mode {} instead of \"{}\"", mi, self.modes[mi].name))
     }
 
     fn resumed(&mut self) {
@@ -693,6 +715,7 @@ pub fn make(client: &Shared, index: u32, c: &Controller) -> (DeviceDesc, Box<dyn
             saves,
             budget: Default::default(),
             live: false,
+            sleep_mode: None,
         }),
     )
 }

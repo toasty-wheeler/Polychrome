@@ -16,10 +16,12 @@ pub const WOKE: u8 = 3;
 
 pub static STATE: AtomicU8 = AtomicU8::new(AWAKE);
 
-/// Time drivers that write from their own thread (OpenRGB, the GPU) get to
-/// finish after the engine has handed them black.
-const SETTLE: Duration = Duration::from_millis(120);
-const MAX_WAIT: Duration = Duration::from_millis(250);
+/// Time drivers that write from their own thread (the GPU) get to finish
+/// after the engine has handed them black.
+const SETTLE: Duration = Duration::from_millis(150);
+/// How long Windows is held for the engine: it may be in the middle of a
+/// frame, and RAM over SMBus is slow. Windows allows about two seconds.
+const MAX_WAIT: Duration = Duration::from_millis(1500);
 
 #[cfg(windows)]
 unsafe extern "system" fn on_power(_ctx: *const core::ffi::c_void, kind: u32, _setting: *const core::ffi::c_void) -> u32 {
@@ -32,6 +34,9 @@ unsafe extern "system" fn on_power(_ctx: *const core::ffi::c_void, kind: u32, _s
             let start = Instant::now();
             while STATE.load(Ordering::SeqCst) == GOING_TO_SLEEP && start.elapsed() < MAX_WAIT {
                 std::thread::sleep(Duration::from_millis(5));
+            }
+            if STATE.load(Ordering::SeqCst) == GOING_TO_SLEEP {
+                log::warn!("lights off for sleep: still busy after {} ms, Windows goes on", MAX_WAIT.as_millis());
             }
             std::thread::sleep(SETTLE);
         }

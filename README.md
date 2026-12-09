@@ -126,9 +126,13 @@ their games light your devices too:
   keypad, Chroma Link). Anything written for OpenRGB can drive it, such as
   Assetto Corsa's Custom Shaders Patch *RGB Control* app, OpenRGB.NET and
   openrgb-python scripts. The bundled OpenRGB moves to port 6743.
-* **Corsair iCUE** games (CUE SDK 2/3): *Add an iCUE game...* replaces the
-  `CUESDK*.dll` the game ships with the bridge, keeping the original beside
-  it. Games on iCUE SDK 4 aren't supported yet.
+* **Corsair iCUE** games: games on CUE SDK 2/3 work automatically.
+  Polychrome answers on the named pipes iCUE uses, so the game's own
+  `CUESDK*.dll` sends its lighting here and nothing is installed in the game
+  (while iCUE itself is running it keeps them, so quit iCUE). Games on the
+  newer iCUE SDK 4 need *Add an iCUE game...*, which replaces the
+  `iCUESDK*.dll` the game ships with the bridge, keeping the original beside it
+  (this also works for an SDK 2/3 game that doesn't connect on its own).
 * **OBS Studio**: works through a script you add in OBS once (Tools ›
   Scripts › +, the file is `obs\polychrome-obs.lua`; it uses OBS's built-in
   Lua). While you record, the logo or Scroll Lock light of your keyboards
@@ -279,8 +283,8 @@ Treat them as rough and check each list for your exact model.
 
 | Program | Devices | How the number was reached |
 |---|---|---|
-| [SignalRGB](https://signalrgb.com/devices) | about 2,400 | Entries in its device page (2,407 device IDs, December 2026; a model with several USB IDs counts more than once). It advertises "6,000+", but the page lists about 2,400 |
-| Polychrome | about 2,320 | Everything its bundled OpenRGB build detects (about 1,950), plus about 370 it drives itself: 220 Razer models, 78 cooler / case / keyboard screens, 41 Skydimo strips, 4 lit monitors, ARGB hubs (HYTE, iBUYPOWER, Asiahorse), iBUYPOWER keyboards and mice, Lian Li fans, ASUS Aura USB, RGB Fusion GPUs, NZXT Kraken, Corsair Galleon, Gravastar and more. Counted from its virtual device list |
+| [SignalRGB](https://signalrgb.com/devices) | about 1,540 products (2,407 hardware IDs) | Entries on its device page, December 2026: 1,536 products covering 2,407 USB / PCI IDs (a product sold under several IDs, such as one graphics card from several board makers, is listed once). Motherboards are listed by chipset series, not board by board: 62 entries such as "ASUS B550 Series". RAM is 37 entries. It advertises "6,000+", but the page lists about 1,540 |
+| Polychrome | about 2,320 | Everything its bundled OpenRGB build detects (about 1,950), plus about 370 it drives itself: 220 Razer models, 78 cooler / case / keyboard screens, 41 Skydimo strips, 4 lit monitors, ARGB hubs (HYTE, iBUYPOWER, Asiahorse), iBUYPOWER keyboards and mice, Lian Li fans, ASUS Aura USB, RGB Fusion GPUs, NZXT Kraken, Corsair Galleon, Gravastar and more. Counted from its virtual device list. Motherboards count as OpenRGB names them: 144 entries, with each ASUS, Gigabyte and ASRock lighting controller as one entry and MSI boards one per board ID |
 | [OpenRGB](https://openrgb.org/devices_1.1.html) | about 1,900 (1.1), about 1,950 (current development build) | Device names in its detectors: 1,943 in 1.1 (1,895 once variants that differ only by USB ID are merged); 2,002 in master 86938c5 |
 | [Aurora](https://github.com/Aurora-RGB/Aurora/wiki/Supported-Devices) | No count published | Its own support covers 9 brands (Asus, Bloody, Corsair, Alienware / LightFX, Logitech, Razer, Sony DS4 / DualSense, Wooting, Yeelight), several through the vendor's app. With OpenRGB running it also lights OpenRGB's about 1,900 |
 | [Artemis](https://github.com/DarthAffe/RGB.NET) | No count published | 13 RGB.NET providers (Asus, Cooler Master, Corsair, DMX, Logitech, MSI, Novation, Pico Pi, Razer, SteelSeries, WLED, WS281x, Wooting), most through the vendor's app. With OpenRGB running it also lights OpenRGB's about 1,900 |
@@ -385,6 +389,9 @@ these projects for everything they've proved possible:
 * [alien-tools](https://github.com/T-Troll/alien-tools) (T-Troll's AlienFX
   SDK): Alienware monitor lighting
 * [CUE.NET](https://github.com/DarthAffe/CUE.NET): the Corsair CUE SDK's LED ids
+* [iCUE-ReverseEngineer](https://github.com/Aytackydln/iCUE-ReverseEngineer)
+  (used by Aurora's iCUE takeover): how games' Corsair SDK talks to iCUE over
+  named pipes, which Polychrome answers the same way
 * [liquidctl](https://github.com/liquidctl/liquidctl): NZXT Kraken lighting
 * [whiwoon/aorus-rtx30-lcd](https://github.com/whiwoon/aorus-rtx30-lcd): AORUS
   LCD Edge View

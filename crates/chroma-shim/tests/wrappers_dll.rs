@@ -38,6 +38,12 @@ fn wrapper_exports_and_lightfx() {
             "LFX_GetLightDescription", "LFX_GetLightLocation", "LFX_GetLightColor",
             "LFX_SetLightColor", "LFX_Light", "LFX_SetLightActionColor", "LFX_SetLightActionColorEx",
             "LFX_ActionColor", "LFX_ActionColorEx", "LFX_SetTiming", "LFX_GetVersion",
+        ] {
+            get(n);
+        }
+        // The iCUE SDK 4 build exports SDK 4's functions instead.
+        #[cfg(not(feature = "icue4"))]
+        for n in [
             "CorsairPerformProtocolHandshake", "CorsairRequestControl", "CorsairReleaseControl",
             "CorsairGetLastError", "CorsairGetDeviceCount", "CorsairGetDeviceInfo",
             "CorsairGetLedPositions", "CorsairGetLedPositionsByDeviceIndex", "CorsairGetLedIdForKeyName",

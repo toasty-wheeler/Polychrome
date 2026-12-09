@@ -3,22 +3,16 @@
 //! copy). The game sees one keyboard, mouse, mousepad and headset; the
 //! colours it sets per LED go to the matching Chroma grids.
 
-use crate::keys::{self, clamp8, rgb};
-use chroma_types::{ChromaKind, Frame};
+use crate::keys::clamp8;
+use chroma_types::cue3;
+#[cfg(test)]
+use chroma_types::{cue3::CDT_KEYBOARD, keys::rgb, ChromaKind, Frame};
 use core::ffi::{c_char, c_void};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
 const CE_SUCCESS: i32 = 0;
 const CE_INVALID_ARGUMENTS: i32 = 5;
-
-const CDT_MOUSE: i32 = 1;
-const CDT_KEYBOARD: i32 = 2;
-const CDT_HEADSET: i32 = 3;
-const CDT_MOUSEMAT: i32 = 4;
-
-const MOUSE_LEDS: [i32; 4] = [148, 149, 150, 151];
-const HEADSET_LEDS: [i32; 2] = [152, 153];
 
 #[repr(C)]
 pub struct ProtocolDetails {
@@ -80,42 +74,30 @@ unsafe impl Sync for Devices {}
 unsafe impl Send for Devices {}
 
 fn leds_of(dev: usize) -> Vec<LedPosition> {
-    let p = |id: i32, top: f64, left: f64| LedPosition { id, top, left, height: 18.0, width: 18.0 };
-    match dev {
-        0 => keys::KEYS
-            .iter()
-            .filter(|k| k.cue != keys::NONE)
-            .map(|k| p(k.cue as i32, k.row as f64 * 19.0, k.col as f64 * 19.0))
-            .collect(),
-        1 => vec![p(148, 70.0, 20.0), p(149, 10.0, 20.0), p(150, 40.0, 0.0), p(151, 40.0, 40.0)],
-        2 => (0..15).map(|i| p(155 + i, 0.0, i as f64 * 20.0)).collect(),
-        _ => vec![p(152, 0.0, 0.0), p(153, 0.0, 120.0)],
-    }
+    cue3::leds_of(dev)
+        .into_iter()
+        .map(|l| LedPosition { id: l.id, top: l.top, left: l.left, height: l.height, width: l.width })
+        .collect()
 }
 
 fn devices() -> &'static Devices {
     static D: OnceLock<Devices> = OnceLock::new();
     D.get_or_init(|| {
-        let models: [(i32, &'static [u8], &'static [u8], i32, i32); 4] = [
-            (CDT_KEYBOARD, b"Polychrome Keyboard\0", b"polychrome-kb\0", 1, 1),
-            (CDT_MOUSE, b"Polychrome Mouse\0", b"polychrome-mouse\0", 9, 0),
-            (CDT_MOUSEMAT, b"Polychrome Mousepad\0", b"polychrome-pad\0", 0, 0),
-            (CDT_HEADSET, b"Polychrome Headset\0", b"polychrome-headset\0", 0, 0),
-        ];
+        let cstr = |s: &str| Box::leak(format!("{s}\0").into_boxed_str()).as_ptr() as *const c_char;
         let mut info = Vec::new();
         let mut pos = Vec::new();
-        for (i, (ty, model, id, phys, logic)) in models.into_iter().enumerate() {
+        for (i, d) in cue3::DEVICES.iter().enumerate() {
             let list = leds_of(i).into_boxed_slice();
             let count = list.len() as i32;
             info.push(DeviceInfo {
-                ty,
-                model: model.as_ptr() as *const c_char,
-                physical_layout: phys,
-                logical_layout: logic,
+                ty: d.ty,
+                model: cstr(d.model),
+                physical_layout: d.physical_layout,
+                logical_layout: d.logical_layout,
                 caps: 1, // lighting
                 leds_count: count,
                 channels: ChannelsInfo { count: 0, channels: std::ptr::null_mut() },
-                device_id: id.as_ptr() as *const c_char,
+                device_id: cstr(d.id),
             });
             pos.push(LedPositions { count, list: Box::leak(list).as_mut_ptr() });
         }
@@ -137,52 +119,9 @@ fn st() -> std::sync::MutexGuard<'static, Cue> {
 }
 
 impl Cue {
-    fn get(&self, id: i32) -> Option<u32> {
-        self.colors.get(&id).map(|&(r, g, b)| rgb(r, g, b))
-    }
-
+    #[cfg(test)]
     fn frames(&self) -> Vec<(ChromaKind, Frame)> {
-        let mut out = Vec::new();
-        // Keyboard
-        let mut kb = vec![0u32; ChromaKind::Keyboard.len()];
-        let mut any = false;
-        for k in keys::KEYS.iter().filter(|k| k.cue != keys::NONE) {
-            if let Some(c) = self.get(k.cue as i32) {
-                kb[k.row * 22 + k.col] = c;
-                any = true;
-            }
-        }
-        if any {
-            out.push((ChromaKind::Keyboard, Frame::Colors(kb)));
-        }
-        // Mouse: B1 logo + backlight, B2 scroll wheel, B3/B4 the sides.
-        if MOUSE_LEDS.iter().any(|&id| self.colors.contains_key(&id)) {
-            let mut m = vec![0u32; ChromaKind::Mouse.len()];
-            let mut put = |r: usize, c: usize, v: Option<u32>| {
-                if let Some(v) = v {
-                    m[r * 7 + c] = v;
-                }
-            };
-            put(7, 3, self.get(148));
-            put(4, 3, self.get(148));
-            put(2, 3, self.get(149));
-            for r in 1..8 {
-                put(r, 0, self.get(150));
-                put(r, 6, self.get(151));
-            }
-            out.push((ChromaKind::Mouse, Frame::Colors(m)));
-        }
-        // Mousepad: 15 zones stretched over 20 LEDs.
-        if (155..170).any(|id| self.colors.contains_key(&id)) {
-            let p = (0..20).map(|i| self.get(155 + (i * 15 / 20) as i32).unwrap_or(0)).collect();
-            out.push((ChromaKind::Mousepad, Frame::Colors(p)));
-        }
-        // Headset: left cup on the first LEDs, right cup on the rest.
-        if HEADSET_LEDS.iter().any(|&id| self.colors.contains_key(&id)) {
-            let (l, r) = (self.get(152).unwrap_or(0), self.get(153).unwrap_or(0));
-            out.push((ChromaKind::Headset, Frame::Colors(vec![l, l, r, r, r])));
-        }
-        out
+        cue3::frames(&self.colors)
     }
 
     unsafe fn store(&mut self, size: i32, list: *const LedColor) -> bool {
@@ -198,7 +137,7 @@ impl Cue {
     }
 
     fn flush(&self) {
-        let f = self.frames();
+        let f = cue3::frames(&self.colors);
         if !f.is_empty() {
             crate::push(f);
         }
@@ -271,14 +210,7 @@ pub extern "C" fn CorsairGetLedPositionsByDeviceIndex(i: i32) -> *const LedPosit
 /// Letter keys only, like Corsair's own.
 #[no_mangle]
 pub extern "C" fn CorsairGetLedIdForKeyName(name: c_char) -> i32 {
-    let ch = (name as u8).to_ascii_uppercase();
-    if !ch.is_ascii_uppercase() {
-        return 0;
-    }
-    // HID usage 0x04 is 'A'.
-    keys::by_hid(0x04 + (ch - b'A') as u32)
-        .map(|k| k.cue as i32)
-        .unwrap_or(0)
+    cue3::led_for_letter(name as u8).unwrap_or(0)
 }
 
 #[no_mangle]
