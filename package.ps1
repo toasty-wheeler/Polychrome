@@ -28,7 +28,7 @@ Copy-Item target\release\RzChromaSDK64.dll (Join-Path $out 'bridge\RzChromaSDK64
 Copy-Item target\i686-pc-windows-msvc\release\RzChromaSDK64.dll (Join-Path $out 'bridge\RzChromaSDK.dll') -Force
 Copy-Item "$icue\release\RzChromaSDK64.dll" (Join-Path $out 'bridge\iCUESDK.x64_2019.dll') -Force
 Copy-Item "$icue\i686-pc-windows-msvc\release\RzChromaSDK64.dll" (Join-Path $out 'bridge\iCUESDK_2019.dll') -Force
-Copy-Item README.md, LICENSE $out -Force -ErrorAction SilentlyContinue
+Copy-Item README.md, LICENSE, tools\polychrome_mcp.py $out -Force
 # OBS Studio script (the user adds it in OBS; see the Games tab).
 New-Item -ItemType Directory -Force (Join-Path $out 'obs') | Out-Null
 Copy-Item tools\obs\polychrome-obs.lua (Join-Path $out 'obs\polychrome-obs.lua') -Force

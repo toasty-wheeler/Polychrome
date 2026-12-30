@@ -343,6 +343,25 @@ Windows 10 and 11, and the PawnIO driver (RAM, motherboard fans and sensors)
 is installed from Polychrome's folder the first time you set up RAM access or
 full sensor access.
 
+## Local MCP access
+
+Start `Polychrome.exe --agents` and configure your Windows MCP client to launch the following stdio command with [uv](https://docs.astral.sh/uv/). Replace the script path with the path to your copy.
+
+```json
+{
+  "mcpServers": {
+    "polychrome": {
+      "command": "uv",
+      "args": ["run", "--no-project", "--with", "mcp==1.30.0", "python", "C:/Program Files/Polychrome/polychrome_mcp.py"]
+    }
+  }
+}
+```
+
+The connector uses an owner-only Windows named pipe. Other processes running as that user can also make changes while `--agents` is enabled. Use `status` to get device keys, readings and screen IDs. For example, ask your agent to set the motherboard to a slow teal breathing effect at 70% brightness. The other tools are `set_lighting` and `set_display`. Changes persist. Screens must already be enabled in the app. The tools cannot change fan speeds, launch games or install drivers.
+
+To test with virtual hardware, run `cargo build -p polychrome`, then `uv run --with mcp==1.30.0 python tools/__tests__/test_mcp.py target/debug/Polychrome.exe`.
+
 ## Building
 
 ```

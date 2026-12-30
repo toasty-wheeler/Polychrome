@@ -2,6 +2,7 @@
 //! Polychrome: open-source RGB lighting control with a Razer Chroma SDK
 //! compatible server, so games with Chroma support light every device.
 
+mod agents;
 mod devices;
 mod effects;
 mod engine;
@@ -111,6 +112,9 @@ fn main() -> eframe::Result {
     let settings = Arc::new(Mutex::new(settings::Settings::load()));
     let hub: sdk::SharedHub = Arc::new(Mutex::new(sdk::Hub::default()));
     let snap: engine::SharedSnapshot = Arc::new(Mutex::new(engine::Snapshot::default()));
+    if args.iter().any(|a| a == "--agents") {
+        agents::start(settings.clone(), snap.clone(), demo);
+    }
 
     sdk::start_rest(hub.clone(), env_port("POLYCHROME_REST_PORT", REST_PORT));
     sdk::start_bridge(hub.clone(), env_port("POLYCHROME_BRIDGE_PORT", BRIDGE_PORT));

@@ -117,13 +117,25 @@ pub fn autostart_enabled() -> bool {
         .is_ok()
 }
 
+fn startup_command(exe: &std::path::Path, agents: bool) -> String {
+    let extra = if agents { " --agents" } else { "" };
+    format!("\"{}\" --tray{extra}", exe.display())
+}
+
+#[test]
+fn tray_startup_keeps_agent_access_opt_in() {
+    let exe = std::path::Path::new(r"C:\Program Files\Polychrome.exe");
+    assert_eq!(startup_command(exe, false), r#""C:\Program Files\Polychrome.exe" --tray"#);
+    assert_eq!(startup_command(exe, true), r#""C:\Program Files\Polychrome.exe" --tray --agents"#);
+}
+
 pub fn set_autostart(on: bool) -> Result<(), String> {
     let (key, _) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
         .create_subkey(RUN_KEY)
         .map_err(|e| e.to_string())?;
     if on {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        key.set_value("Polychrome", &format!("\"{}\" --tray", exe.display()))
+        key.set_value("Polychrome", &startup_command(&exe, std::env::args().any(|a| a == "--agents")))
             .map_err(|e| e.to_string())
     } else {
         match key.delete_value("Polychrome") {
